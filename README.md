@@ -6,6 +6,8 @@ A 16-tool native simulation, procedural node graph, 3D camera matchmove, and mat
 
 ![Aether Suite Live Blender 5.3 UI](docs/images/showcase_ui.jpg)
 
+> **Full User Manual:** Read [`docs/MANUAL.md`](docs/MANUAL.md) for step-by-step guides to every simulation tool, preset catalogs, multi-sim pipelines, and a complete deep dive into **Aether Procedural** (workspace, hotkeys, 150+ nodes, Aether Script wrangles, and procedural recipes).
+
 ---
 
 ## Clean Source / Binary Separation (Security & Auditability)
