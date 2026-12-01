@@ -1,0 +1,16 @@
+schema_version = "1.0.0"
+
+id = "tessera"
+version = "0.6.0"
+name = "Tessera"
+tagline = "Mathematical quad & feature-exact retopology (Low to AAA+)"
+maintainer = "Tessera"
+type = "add-on"
+
+blender_version_min = "4.2.0"
+
+license = ["SPDX:GPL-3.0-or-later"]
+tags = ["Mesh", "Modeling"]
+
+[permissions]
+files = "Export and re-import temporary mesh and texture files"

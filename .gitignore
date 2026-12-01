@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+
+# Compiled native kernels, precompiled Metal shaders & third-party wheel deps
+# (Distributed separately via GitHub Releases or built locally via scripts/build_native_macos.sh)
+*.dylib
+*.so
+*.dll
+*.metallib
+*.air
+*.a
+*.o
+*.whl
+addons/*/bin/
+addons/*/_deps/
+prebuilt/macos-arm64/
+prebuilt/dist/
+
+# Local user config & OS artifacts
+remesher_config.json
+.DS_Store
+*.blend1
+*.vdb
+addons/aether_procedural/nodes/sop_houdini.py
+addons/aether_procedural/nodes/sop_houdini2.py
