@@ -225,11 +225,9 @@ class AC_OT_object_preset(bpy.types.Operator):
             e.enabled = True
             e.fabric = self.pid
             e.follow_anim, e.follow_release, e.inherit_motion = (0.15 if o in moving else 0.0), 0, True
-            m = materials.fabric_material(self.pid)
-            if o.data.materials:
-                o.data.materials[0] = m
-            else:
-                o.data.materials.append(m)
+            # Only assign a fabric look when the mesh has no material yet.
+            if not any(m for m in o.data.materials):
+                o.data.materials.append(materials.fabric_material(self.pid))
         idx = {e.object: i for i, e in enumerate(s.cloths)}
         if context.active_object in idx:
             s.cloth_index = idx[context.active_object]

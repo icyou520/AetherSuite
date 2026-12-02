@@ -330,9 +330,8 @@ class AV_OT_object_preset(bpy.types.Operator):
                 if e.pin_group:
                     e.pin_match = True
             if o.type == "MESH":
-                if o.data.materials:
-                    o.data.materials[0] = mat
-                else:
+                # Only assign a look when the mesh has no material yet.
+                if not any(m for m in o.data.materials):
                     o.data.materials.append(mat)
                 if _shell_remesh(o, values.get("use_pressure", False) and kind in ("BALLOON", "SOFTBODY")):
                     hints.add("closed with a voxel Remesh so it holds air")

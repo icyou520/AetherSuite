@@ -101,14 +101,15 @@ def request(ob):
 def update_material(ob):
     s = ob.aether_cloud
     name = "Aether Cloud " + ob.name
-    mat = ob.data.materials[0] if ob.data.materials else None
-    if mat is None or not mat.get("acl_mat"):
+    mats = list(ob.data.materials) if ob.data.materials else []
+    mat = next((m for m in mats if m is not None and m.get("acl_mat")), None)
+    if mat is None:
+        # Leave any existing non-cloud material alone; only create one when empty.
+        if any(m for m in mats):
+            return
         mat = bpy.data.materials.new(name)
         mat["acl_mat"] = True
-        if ob.data.materials:
-            ob.data.materials[0] = mat
-        else:
-            ob.data.materials.append(mat)
+        ob.data.materials.append(mat)
     mat.name = name
     try:
         mat.use_nodes = True

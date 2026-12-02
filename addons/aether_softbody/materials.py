@@ -73,8 +73,6 @@ def apply_physical(ob, key):
         if k != "look":
             setattr(p, k, v)
     look = PHYSICAL[key]["look"]
-    m = shader(look)
-    if ob.data.materials:
-        ob.data.materials[0] = m
-    else:
-        ob.data.materials.append(m)
+    # Only assign a look when the mesh has no material yet.
+    if not any(m for m in ob.data.materials):
+        ob.data.materials.append(shader(look))

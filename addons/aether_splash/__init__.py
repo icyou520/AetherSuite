@@ -55,10 +55,9 @@ def _apply_look(self, context):
         return
     mat = materials.make(ob, self.look, self.color)
     splash.set_values(mod, {"Material": mat})
-    if not ob.data.materials:
+    # Geometry Nodes still get the liquid material; only fill empty object slots.
+    if not any(m for m in ob.data.materials):
         ob.data.materials.append(mat)
-    else:
-        ob.data.materials[0] = mat
 
 
 class AS_ObjectSettings(bpy.types.PropertyGroup):

@@ -116,7 +116,7 @@ class AM_ObjectSettings(bpy.types.PropertyGroup):
                                  description="An animated object starts with (or emits at) its own speed")
     output: EnumProperty(name="Output", items=materials.OUTPUTS,
                          description="How the simulated MPM particles are turned back into Blender geometry (Auto, Mesh, Surface, or Points)")
-    keep_look: BoolProperty(name="Keep My Material",
+    keep_look: BoolProperty(name="Keep My Material", default=True,
                             description="Render the result with the object's own material instead of the preset's")
     emit_start: IntProperty(name="Emit Start", default=1, description="First frame this MPM Emitter spawns material")
     emit_end: IntProperty(name="Emit End", default=100, description="Last frame this MPM Emitter spawns material")
@@ -404,6 +404,9 @@ class AM_OT_object_preset(bpy.types.Operator):
             p.material = self.pid
             materials.apply(p, self.pid)
             p.output = "AUTO"
+            # Keep the object's own Blender material when it already has one.
+            if any(m for m in o.data.materials):
+                p.keep_look = True
         extra = ""
         if self.pid in presets.MELTS and not any(o.aether_mpm.heater for o in scene.objects if o.type == "MESH"):
             s.air_temperature, s.air_cooling = max(s.air_temperature, 0.85), max(s.air_cooling, 1.5)
