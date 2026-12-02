@@ -290,8 +290,8 @@ def _remesh_part(part: SemanticPart, base_settings: Settings, has_texture: bool,
             target = int(tri_budget * 1.6)
         trace_r = []
 
-    work_ref = methods.qem_proxy(ref, max(600_000, target * 20))
-    work_half = methods.qem_proxy(half_ref, max(300_000, target * 10)) if half_ref is not None else None
+    work_ref = methods.qem_proxy(ref, min(max(120_000, target * 12), 250_000))
+    work_half = methods.qem_proxy(half_ref, min(max(60_000, target * 6), 140_000)) if half_ref is not None else None
     cands = _candidates(s, hard, sharp=sharp, thin_shell=thin, has_extra_features=(extra_segs is not None))
 
     # Prioritize curvature-adaptive quad solver when sharp anatomical tips (teeth/claws/horns) exist,
@@ -338,7 +338,7 @@ def _remesh_part(part: SemanticPart, base_settings: Settings, has_texture: bool,
         frac = 0.28 + 0.50 * i / max(len(cands), 1)
         plog("remesh", frac, f"candidate {i + 1}/{len(cands)}: {name}")
         try:
-            use_full = name.startswith("tri_qem") or name in ("hs_exact", "quad_adaptive")
+            use_full = name.startswith("tri_qem") or name == "hs_exact"
             src = ref if use_full else work_ref
             hsrc = half_ref if use_full else work_half
             pm = _run_candidate(fn, src, target, needs_relax, RELAX_ITERS[s.quality], sharp, ref_surf,
@@ -474,7 +474,7 @@ def remesh_mesh(mesh: trimesh.Trimesh, settings: Settings, colors: ColorSource |
         report["timings"][name] = round(time.time() - t0, 2)
 
     log("analyze", 0.02, f"{len(mesh.faces)} faces")
-    a = analyze(mesh, settings.crease_angle, check_intersections=len(mesh.faces) < 3_000_000, hints=hints)
+    a = analyze(mesh, settings.crease_angle, check_intersections=len(mesh.faces) < 350_000, hints=hints)
     report["input"] = a
     s_global = settings.resolve(a, has_texture=colors is not None)
     report["settings"] = s_global.to_dict()

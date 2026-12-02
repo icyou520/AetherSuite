@@ -104,180 +104,240 @@ def deep_analyze_blender_object(obj, settings) -> dict | None:
             crease_attr.data.foreach_get("value", cv)
             sh_flags |= (cv > 0.2)
         if hasattr(me, "corner_normals") and len(me.corner_normals) == len(me.loops) and len(me.loops) > 0:
-            cn = np.empty(len(me.loops) * 3, dtype=np.float32)
+            n_l = len(me.loops)
+            cn = np.empty(n_l * 3, dtype=np.float32)
             me.corner_normals.foreach_get("vector", cn)
-            cn = cn.reshape(-1, 3)
-            l_v = np.empty(len(me.loops), dtype=np.int32)
-            l_e = np.empty(len(me.loops), dtype=np.int32)
+            cn = cn.reshape(n_l, 3)
+            l_v = np.empty(n_l, dtype=np.int64)
+            l_e = np.empty(n_l, dtype=np.int64)
             me.loops.foreach_get("vertex_index", l_v)
             me.loops.foreach_get("edge_index", l_e)
-            e_first: dict[tuple[int, int], int] = {}
-            for li in range(len(l_e)):
-                key = (int(l_e[li]), int(l_v[li]))
-                prev = e_first.get(key)
-                if prev is None:
-                    e_first[key] = li
-                else:
-                    if float(np.dot(cn[prev], cn[li])) < 0.9659:  # > 15 deg
-                        sh_flags[key[0]] = True
+            keys = l_e * (n_verts + 1) + l_v
+            order = np.argsort(keys, kind="mergesort")
+            ks = keys[order]
+            same = ks[1:] == ks[:-1]
+            if np.any(same):
+                i0 = order[:-1][same]
+                i1 = order[1:][same]
+                dots = np.einsum("ij,ij->i", cn[i0], cn[i1])
+                split_e = l_e[i0][dots < 0.9659]
+                if len(split_e):
+                    sh_flags[split_e] = True
         shading_splits = int(sh_flags.sum())
     except Exception:
         shading_splits = 0
 
     user_creases, user_smooth = count_edge_labels(me)
 
-    # BMesh topological & geometric deep inspection
-    bm = bmesh.new()
-    bm.from_mesh(me)
-    bm.verts.ensure_lookup_table()
-    bm.edges.ensure_lookup_table()
-    bm.faces.ensure_lookup_table()
+    # Fast vectorized path for dense meshes (>150k polys) so UI/HUD never stalls building BMesh.
+    if n_polys > 150_000:
+        V_n = n_verts
+        E_n = len(me.edges)
+        F_n = n_polys
+        co = np.empty(V_n * 3, dtype=np.float64)
+        me.vertices.foreach_get("co", co)
+        co = co.reshape(V_n, 3)
+        bmin = co.min(axis=0)
+        bmax = co.max(axis=0)
+        ext = bmax - bmin
+        diag = float(np.linalg.norm(ext))
+        min_ext = float(ext.min()) if diag > 0 else 0.0
+        max_ext = float(ext.max()) if diag > 0 else 0.0
+        aspect_ratio = float(max_ext / max(min_ext, 1e-12)) if diag > 0 else 1.0
+        is_thin_part = bool(diag > 0 and (min_ext / diag) < 0.14)
 
-    V_n = len(bm.verts)
-    E_n = len(bm.edges)
-    F_n = len(bm.faces)
-
-    # Bounding box & aspect ratio
-    co = np.array([v.co for v in bm.verts], dtype=np.float64)
-    bmin = co.min(axis=0)
-    bmax = co.max(axis=0)
-    ext = bmax - bmin
-    diag = float(np.linalg.norm(ext))
-    min_ext = float(ext.min()) if diag > 0 else 0.0
-    max_ext = float(ext.max()) if diag > 0 else 0.0
-    aspect_ratio = float(max_ext / max(min_ext, 1e-12)) if diag > 0 else 1.0
-    is_thin_part = bool(diag > 0 and (min_ext / diag) < 0.14)
-
-    # Topology health + dihedral angle spectrum
-    holes = 0
-    nonmanifold = 0
-    flat_cnt = 0
-    gentle_cnt = 0
-    mid_edges = []      # 20..52 deg candidates (may be smooth bevel ladder or real chamfer)
-    hard52_cnt = 0
-    crease_rad = math.radians(float(getattr(settings, "crease_angle", 35.0)))
-    raw_sharp_edges = []
-
-    # Precompute face normals & areas
-    f_normals = np.array([f.normal for f in bm.faces], dtype=np.float64)
-    noise_accum = []
-
-    for e in bm.edges:
-        nl = len(e.link_faces)
-        if nl == 1:
-            holes += 1
-        elif nl > 2:
-            nonmanifold += 1
-        elif nl == 2:
-            ang = e.calc_face_angle(0.0)
-            deg = math.degrees(ang)
-            if deg < 1.5:
-                flat_cnt += 1
-            elif deg < 20.0:
-                gentle_cnt += 1
-                noise_accum.append(ang)
-            else:
-                if ang >= crease_rad:
-                    raw_sharp_edges.append((e, deg))
-                if deg >= 52.0:
-                    hard52_cnt += 1
-                else:
-                    mid_edges.append((e, deg))
-
-    n_int = max(1, E_n - holes - nonmanifold)
-    flat_pct = 100.0 * flat_cnt / n_int
-
-    # Detect smooth multi-segment bevel ladders directly on BMesh!
-    # A bevel rib sits between two narrow strip faces whose opposite edges also turn in the same
-    # 15..52 deg range — just like core surface._filter_true_sharp_edges_geo.
-    bevel_ribs = 0
-    true_creases = 0
-    bevel_edge_indices: set[int] = set()
-    true_crease_indices: set[int] = set()
-    for e, deg in raw_sharp_edges:
-        if deg >= 52.0:
-            true_creases += 1
-            true_crease_indices.add(e.index)
-            continue
-        # Check if adjacent faces have another parallel edge in 15..52 deg
-        is_rib = False
-        e_dir = e.verts[1].co - e.verts[0].co
-        elen = e_dir.length
-        if elen > 1e-12:
-            e_dir = e_dir / elen
-            adj_parallel_bevel = 0
-            for f in e.link_faces:
-                for oe in f.edges:
-                    if oe == e or len(oe.link_faces) != 2:
+        n_l = len(me.loops)
+        l_e_arr = np.empty(n_l, dtype=np.int64)
+        me.loops.foreach_get("edge_index", l_e_arr)
+        e_deg = np.bincount(l_e_arr, minlength=E_n)
+        holes = int(np.sum(e_deg == 1))
+        nonmanifold = int(np.sum(e_deg > 2))
+        flat_pct = 0.0
+        bevel_ribs = 0
+        true_creases = shading_splits
+        bevel_edge_indices: set[int] = set()
+        true_crease_indices: set[int] = set()
+        parts = 1
+        surface_noise = 0.0
+        sym_axis = "None"
+        if V_n >= 12 and diag > 1e-12:
+            try:
+                from mathutils.kdtree import KDTree
+                sample_co = co[np.linspace(0, V_n - 1, 3000, dtype=int)]
+                kd = KDTree(len(sample_co))
+                for i, p in enumerate(sample_co):
+                    kd.insert(p, i)
+                kd.balance()
+                center = 0.5 * (bmin + bmax)
+                best_err = 1e9
+                for ax_i, ax_n in enumerate(("X", "Y", "Z")):
+                    if ext[ax_i] < 1e-9:
                         continue
-                    od = oe.verts[1].co - oe.verts[0].co
-                    olen = od.length
-                    if olen > 1e-12 and abs(e_dir.dot(od / olen)) >= 0.85:
-                        oang = math.degrees(oe.calc_face_angle(0.0))
-                        if 15.0 <= oang < 52.0:
-                            adj_parallel_bevel += 1
-                            break
-            if adj_parallel_bevel >= 1:
-                is_rib = True
-        if is_rib:
-            bevel_ribs += 1
-            bevel_edge_indices.add(e.index)
-        else:
-            true_creases += 1
-            true_crease_indices.add(e.index)
+                    dists = []
+                    for p in sample_co:
+                        mp = p.copy()
+                        mp[ax_i] = 2.0 * center[ax_i] - p[ax_i]
+                        _, _, d = kd.find(mp)
+                        dists.append(d)
+                    d_arr = np.asarray(dists, dtype=np.float64)
+                    p99 = float(np.percentile(d_arr, 99.0))
+                    if (p99 / diag) <= 5.5e-3 and (p99 / max(ext[ax_i], 1e-12)) <= 1.2e-2:
+                        m_err = float(d_arr.mean() / diag)
+                        if m_err < best_err:
+                            best_err = m_err
+                            sym_axis = ax_n
+            except Exception:
+                sym_axis = "None"
+    else:
+        # BMesh topological & geometric deep inspection
+        bm = bmesh.new()
+        bm.from_mesh(me)
+        bm.verts.ensure_lookup_table()
+        bm.edges.ensure_lookup_table()
+        bm.faces.ensure_lookup_table()
 
-    # Connected components (BFS over faces)
-    visited = [False] * F_n
-    parts = 0
-    for f in bm.faces:
-        if visited[f.index]:
-            continue
-        parts += 1
-        stack = [f]
-        visited[f.index] = True
-        while stack:
-            cur = stack.pop()
-            for e in cur.edges:
-                for nf in e.link_faces:
-                    if not visited[nf.index]:
-                        visited[nf.index] = True
-                        stack.append(nf)
+        V_n = len(bm.verts)
+        E_n = len(bm.edges)
+        F_n = len(bm.faces)
 
-    # Surface noise proxy (RMS dihedral deviation in smooth regions normalized to typical noise range)
-    surface_noise = float(np.std(noise_accum)) if len(noise_accum) >= 16 else 0.0
+        # Bounding box & aspect ratio
+        co = np.array([v.co for v in bm.verts], dtype=np.float64)
+        bmin = co.min(axis=0)
+        bmax = co.max(axis=0)
+        ext = bmax - bmin
+        diag = float(np.linalg.norm(ext))
+        min_ext = float(ext.min()) if diag > 0 else 0.0
+        max_ext = float(ext.max()) if diag > 0 else 0.0
+        aspect_ratio = float(max_ext / max(min_ext, 1e-12)) if diag > 0 else 1.0
+        is_thin_part = bool(diag > 0 and (min_ext / diag) < 0.14)
 
-    # Exact symmetry probe (same thickness-normalized p99 guard as remesher/symmetry.py!)
-    sym_axis = "None"
-    if V_n >= 12 and diag > 1e-12:
-        try:
-            from mathutils.kdtree import KDTree
-            sample_co = co if V_n <= 6000 else co[np.linspace(0, V_n - 1, 6000, dtype=int)]
-            kd = KDTree(len(sample_co))
-            for i, p in enumerate(sample_co):
-                kd.insert(p, i)
-            kd.balance()
-            center = 0.5 * (bmin + bmax)
-            best_err = 1e9
-            for ax_i, ax_n in enumerate(("X", "Y", "Z")):
-                if ext[ax_i] < 1e-9:
-                    continue
-                dists = []
-                for p in sample_co:
-                    mp = p.copy()
-                    mp[ax_i] = 2.0 * center[ax_i] - p[ax_i]
-                    _, _, d = kd.find(mp)
-                    dists.append(d)
-                d_arr = np.asarray(dists, dtype=np.float64)
-                p99 = float(np.percentile(d_arr, 99.0))
-                if (p99 / diag) <= 5.5e-3 and (p99 / max(ext[ax_i], 1e-12)) <= 1.2e-2:
-                    m_err = float(d_arr.mean() / diag)
-                    if m_err < best_err:
-                        best_err = m_err
-                        sym_axis = ax_n
-        except Exception:
-            sym_axis = "None"
+        # Topology health + dihedral angle spectrum
+        holes = 0
+        nonmanifold = 0
+        flat_cnt = 0
+        gentle_cnt = 0
+        mid_edges = []      # 20..52 deg candidates (may be smooth bevel ladder or real chamfer)
+        hard52_cnt = 0
+        crease_rad = math.radians(float(getattr(settings, "crease_angle", 35.0)))
+        raw_sharp_edges = []
 
-    bm.free()
+        # Precompute face normals & areas
+        f_normals = np.array([f.normal for f in bm.faces], dtype=np.float64)
+        noise_accum = []
+
+        for e in bm.edges:
+            nl = len(e.link_faces)
+            if nl == 1:
+                holes += 1
+            elif nl > 2:
+                nonmanifold += 1
+            elif nl == 2:
+                ang = e.calc_face_angle(0.0)
+                deg = math.degrees(ang)
+                if deg < 1.5:
+                    flat_cnt += 1
+                elif deg < 20.0:
+                    gentle_cnt += 1
+                    noise_accum.append(ang)
+                else:
+                    if ang >= crease_rad:
+                        raw_sharp_edges.append((e, deg))
+                    if deg >= 52.0:
+                        hard52_cnt += 1
+                    else:
+                        mid_edges.append((e, deg))
+
+        n_int = max(1, E_n - holes - nonmanifold)
+        flat_pct = 100.0 * flat_cnt / n_int
+
+        # Detect smooth multi-segment bevel ladders directly on BMesh!
+        bevel_ribs = 0
+        true_creases = 0
+        bevel_edge_indices: set[int] = set()
+        true_crease_indices: set[int] = set()
+        for e, deg in raw_sharp_edges:
+            if deg >= 52.0:
+                true_creases += 1
+                true_crease_indices.add(e.index)
+                continue
+            is_rib = False
+            e_dir = e.verts[1].co - e.verts[0].co
+            elen = e_dir.length
+            if elen > 1e-12:
+                e_dir = e_dir / elen
+                adj_parallel_bevel = 0
+                for f in e.link_faces:
+                    for oe in f.edges:
+                        if oe == e or len(oe.link_faces) != 2:
+                            continue
+                        od = oe.verts[1].co - oe.verts[0].co
+                        olen = od.length
+                        if olen > 1e-12 and abs(e_dir.dot(od / olen)) >= 0.85:
+                            oang = math.degrees(oe.calc_face_angle(0.0))
+                            if 15.0 <= oang < 52.0:
+                                adj_parallel_bevel += 1
+                                break
+                if adj_parallel_bevel >= 1:
+                    is_rib = True
+            if is_rib:
+                bevel_ribs += 1
+                bevel_edge_indices.add(e.index)
+            else:
+                true_creases += 1
+                true_crease_indices.add(e.index)
+
+        # Connected components (BFS over faces)
+        visited = [False] * F_n
+        parts = 0
+        for f in bm.faces:
+            if visited[f.index]:
+                continue
+            parts += 1
+            stack = [f]
+            visited[f.index] = True
+            while stack:
+                cur = stack.pop()
+                for e in cur.edges:
+                    for nf in e.link_faces:
+                        if not visited[nf.index]:
+                            visited[nf.index] = True
+                            stack.append(nf)
+
+        # Surface noise proxy
+        surface_noise = float(np.std(noise_accum)) if len(noise_accum) >= 16 else 0.0
+
+        # Exact symmetry probe
+        sym_axis = "None"
+        if V_n >= 12 and diag > 1e-12:
+            try:
+                from mathutils.kdtree import KDTree
+                sample_co = co if V_n <= 6000 else co[np.linspace(0, V_n - 1, 6000, dtype=int)]
+                kd = KDTree(len(sample_co))
+                for i, p in enumerate(sample_co):
+                    kd.insert(p, i)
+                kd.balance()
+                center = 0.5 * (bmin + bmax)
+                best_err = 1e9
+                for ax_i, ax_n in enumerate(("X", "Y", "Z")):
+                    if ext[ax_i] < 1e-9:
+                        continue
+                    dists = []
+                    for p in sample_co:
+                        mp = p.copy()
+                        mp[ax_i] = 2.0 * center[ax_i] - p[ax_i]
+                        _, _, d = kd.find(mp)
+                        dists.append(d)
+                    d_arr = np.asarray(dists, dtype=np.float64)
+                    p99 = float(np.percentile(d_arr, 99.0))
+                    if (p99 / diag) <= 5.5e-3 and (p99 / max(ext[ax_i], 1e-12)) <= 1.2e-2:
+                        m_err = float(d_arr.mean() / diag)
+                        if m_err < best_err:
+                            best_err = m_err
+                            sym_axis = ax_n
+            except Exception:
+                sym_axis = "None"
+
+        bm.free()
 
     watertight = (holes == 0 and nonmanifold == 0)
     euler_chi = int(V_n - E_n + F_n)

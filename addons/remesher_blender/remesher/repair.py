@@ -51,11 +51,12 @@ def light_repair(mesh: trimesh.Trimesh, close_holes: bool = True) -> trimesh.Tri
         except Exception:
             pass
     out = _tm_from(ms)
-    _drop_dust(out, diag)
-    try:
-        trimesh.repair.fix_normals(out, multibody=True)
-    except Exception:
-        pass
+    if len(out.faces) <= 300_000:
+        _drop_dust(out, diag)
+        try:
+            trimesh.repair.fix_normals(out, multibody=True)
+        except Exception:
+            pass
     return out
 
 
@@ -245,8 +246,36 @@ def repair(mesh: trimesh.Trimesh, analysis: dict, mode: str = "auto", quality: s
     if mode == "auto" and sev == "broken" and merge_parts is False and not fuse_strict:
         rebuild = False
 
+    # Dense-mesh fast-path: if a very dense mesh (>200k faces) is already clean, manifold,
+    # and hole-free, skip multi-minute PyMeshLab EdgeSorter passes and just strip degenerate faces.
+    if (not rebuild and mode == "auto" and len(mesh.faces) > 200_000
+            and sev == "clean" and analysis.get("nonmanifold_edges", 0) == 0
+            and analysis.get("boundary_edges", 0) == 0):
+        log("repair: dense clean mesh fast-path (dropping degenerate faces only)")
+        v = np.asarray(mesh.vertices, dtype=np.float64)
+        f = np.asarray(mesh.faces, dtype=np.int64)
+        e1 = v[f[:, 1]] - v[f[:, 0]]
+        e2 = v[f[:, 2]] - v[f[:, 0]]
+        area2 = np.einsum("ij,ij->i", np.cross(e1, e2), np.cross(e1, e2))
+        good = (f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 0] != f[:, 2]) & (area2 > 1e-24)
+        if not good.all():
+            f = f[good]
+        cleaned = trimesh.Trimesh(v, f, process=False)
+        info["steps"].append("dense_clean_fast")
+        info["rebuilt"] = False
+        return cleaned, info
+
+    # Pre-decimate extreme dense meshes (>350k faces) before heavy C++ PyMeshLab repair/rebuild
+    # so memory stays bounded (<1 GB) and EdgeSorter/boolean/SDF finishes in seconds instead of hanging.
+    work_in = mesh
+    if len(mesh.faces) > 350_000:
+        from .methods import qem_proxy
+        log(f"repair: pre-simplifying dense input ({len(mesh.faces):,} -> 250,000 faces) before repair")
+        work_in = qem_proxy(mesh, 250_000)
+        info["steps"].append(f"pre_qem({len(mesh.faces)}->{len(work_in.faces)})")
+
     log("repair: light cleanup")
-    cleaned = light_repair(mesh)
+    cleaned = light_repair(work_in)
     info["steps"].append("light")
 
     # Edge-preserving Bilateral Normal Denoising (Zheng et al.) on genuinely noisy 3D scans &
