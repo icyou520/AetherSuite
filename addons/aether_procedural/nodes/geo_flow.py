@@ -1,4 +1,4 @@
-"""Flow SOPs: File, Time Shift, Subnet / Subnet Input, For-Each (Begin + End blocks)."""
+"""Flow nodes: File, Time Shift, Subnet / Subnet Input, For-Each (Begin + End blocks)."""
 
 import hashlib
 import os
@@ -13,9 +13,9 @@ from ..trees import APR_Node
 
 
 # --------------------------------------------------------------------- File
-class APR_SOP_file(APR_Node, bpy.types.Node):
+class APR_GEO_file(APR_Node, bpy.types.Node):
     """Read geometry from disk (.obj .ply .stl .aprgeo natively; .abc .usd .fbx .glb via Blender) or write it"""
-    bl_idname = "APR_SOP_file"
+    bl_idname = "APR_GEO_file"
     bl_label = "File"
     bl_icon = "FILE_FOLDER"
     CATEGORY = "Import"
@@ -62,9 +62,9 @@ class APR_SOP_file(APR_Node, bpy.types.Node):
 
 
 # --------------------------------------------------------------------- Time Shift
-class APR_SOP_timeshift(APR_Node, bpy.types.Node):
+class APR_GEO_timeshift(APR_Node, bpy.types.Node):
     """Cook the input at another frame (freeze, offset or retime)"""
-    bl_idname = "APR_SOP_timeshift"
+    bl_idname = "APR_GEO_timeshift"
     bl_label = "Time Shift"
     bl_icon = "TIME"
     CATEGORY = "Utility"
@@ -95,24 +95,24 @@ class APR_SOP_timeshift(APR_Node, bpy.types.Node):
 _SUBNET_OUT = {}
 
 
-class APR_SOP_subnet(APR_Node, bpy.types.Node):
-    """Collapse a network into one node / Digital Asset (dive in with I; promote parameters & save as Digital Asset)"""
-    bl_idname = "APR_SOP_subnet"
+class APR_GEO_subnet(APR_Node, bpy.types.Node):
+    """Collapse a network into one node / Aether Asset (dive in with I; promote parameters & save as Aether Asset)"""
+    bl_idname = "APR_GEO_subnet"
     bl_label = "Subnetwork"
     bl_icon = "NODETREE"
     CATEGORY = "Utility"
-    CHILD = "SOP"
+    CHILD = "GEO"
     INPUTS = ("Input 1", "Input 2", "Input 3", "Input 4")
-    asset_name: PR.S("Asset Name", desc="Name when saved as an Aether Digital Asset")
+    asset_name: PR.S("Asset Name", desc="Name when saved as an Aether Asset")
 
     def draw_label(self):
         return self.asset_name or self.name
 
     def setup_child(self):
         t = self.child
-        a = t.nodes.new("APR_SOP_subnetinput")
+        a = t.nodes.new("APR_GEO_subnetinput")
         a.location = (0, 0)
-        o = t.nodes.new("APR_SOP_output")
+        o = t.nodes.new("APR_GEO_output")
         o.location = (0, -160)
         t.links.new(a.outputs[0], o.inputs[0])
         o.flag_display = o.flag_render = True
@@ -141,7 +141,7 @@ class APR_SOP_subnet(APR_Node, bpy.types.Node):
                 r.label(text=s.name)
                 r.prop(s, {"FLOAT": "f", "INT": "i", "VECTOR": "v", "COLOR": "c", "STRING": "s"}[s.kind], text="")
         box = layout.box()
-        box.label(text="Digital Asset (ADA)", icon="ASSET_MANAGER")
+        box.label(text="Aether Asset", icon="ASSET_MANAGER")
         box.prop(self, "asset_name", text="Name")
         row = box.row(align=True)
         op = row.operator("aether_procedural.asset_promote", text="Promote Param", icon="EXPORT")
@@ -150,9 +150,9 @@ class APR_SOP_subnet(APR_Node, bpy.types.Node):
         op2.subnet, op2.tree = self.name, self.id_data.name
 
 
-class APR_SOP_subnetinput(APR_Node, bpy.types.Node):
+class APR_GEO_subnetinput(APR_Node, bpy.types.Node):
     """Inside a subnet: one of the subnet node's inputs"""
-    bl_idname = "APR_SOP_subnetinput"
+    bl_idname = "APR_GEO_subnetinput"
     bl_label = "Subnet Input"
     bl_icon = "IMPORT"
     CATEGORY = "Utility"
@@ -216,7 +216,7 @@ def body_signature(node, begin, ctx, memo, seen):
     try:
         p = node.eval_params(ctx)
         kv = tuple(sorted((k, C._key_value(v)) for k, v in p.items()))
-        extra = node.extra_key(ctx, p) if node.bl_idname != "APR_SOP_subnet" else _tree_sig(node.child, ctx)
+        extra = node.extra_key(ctx, p) if node.bl_idname != "APR_GEO_subnet" else _tree_sig(node.child, ctx)
         td = ctx.frame if node.is_time_dependent(p) else None
     except Exception as e:
         kv, extra, td = str(e), None, None
@@ -237,9 +237,9 @@ PIECES = [("CONNECTED", "Connected Pieces", "Each connected piece of geometry"),
           ("FEEDBACK", "Feedback", "Each iteration receives the previous iteration's output")]
 
 
-class APR_SOP_foreach_begin(APR_Node, bpy.types.Node):
+class APR_GEO_foreach_begin(APR_Node, bpy.types.Node):
     """For-Each Begin: inside the loop it outputs the current piece (or the feedback geometry)"""
-    bl_idname = "APR_SOP_foreach_begin"
+    bl_idname = "APR_GEO_foreach_begin"
     bl_label = "Block Begin"
     bl_icon = "LOOP_FORWARDS"
     CATEGORY = "Utility"
@@ -247,7 +247,7 @@ class APR_SOP_foreach_begin(APR_Node, bpy.types.Node):
 
     def paired_end(self):
         for n in self.id_data.nodes:
-            if n.bl_idname == "APR_SOP_foreach_end" and n.begin_name == self.name:
+            if n.bl_idname == "APR_GEO_foreach_end" and n.begin_name == self.name:
                 return n
         return None
 
@@ -269,9 +269,9 @@ class APR_SOP_foreach_begin(APR_Node, bpy.types.Node):
         layout.label(text=f"Block End: {end.name}" if end else "No Block End points at this node", icon="LINKED")
 
 
-class APR_SOP_foreach_end(APR_Node, bpy.types.Node):
+class APR_GEO_foreach_end(APR_Node, bpy.types.Node):
     """For-Each loop (Block End). Adding it also creates its Block Begin; build the body between them"""
-    bl_idname = "APR_SOP_foreach_end"
+    bl_idname = "APR_GEO_foreach_end"
     bl_label = "For-Each Loop"
     bl_icon = "LOOP_BACK"
     CATEGORY = "Utility"
@@ -292,7 +292,7 @@ class APR_SOP_foreach_end(APR_Node, bpy.types.Node):
 
     def on_init(self):
         t = self.id_data
-        b = t.nodes.new("APR_SOP_foreach_begin")
+        b = t.nodes.new("APR_GEO_foreach_begin")
         self.begin_name = b.name
         t.links.new(b.outputs[0], self.inputs[0])
         b.flag_display = b.flag_render = False
@@ -312,7 +312,7 @@ class APR_SOP_foreach_end(APR_Node, bpy.types.Node):
 
     def _begin(self, p):
         b = self.id_data.nodes.get(p["begin_name"])
-        if b is None or b.bl_idname != "APR_SOP_foreach_begin":
+        if b is None or b.bl_idname != "APR_GEO_foreach_begin":
             raise C.NodeError(f"Block Begin '{p['begin_name']}' not found")
         return b
 
@@ -405,13 +405,13 @@ class APR_SOP_foreach_end(APR_Node, bpy.types.Node):
         return out
 
 
-# --------------------------------------------------------------------- SOP Solver (frame-to-frame RAM feedback)
+# --------------------------------------------------------------------- Geometry Solver (frame-to-frame RAM feedback)
 _SOLVER_CACHE = {}
 
 
-class APR_SOP_prevframe(APR_Node, bpy.types.Node):
-    """Inside a SOP Solver: outputs the geometry produced on the previous frame (or Input 1 on Start Frame)"""
-    bl_idname = "APR_SOP_prevframe"
+class APR_GEO_prevframe(APR_Node, bpy.types.Node):
+    """Inside a Geometry Solver: outputs the geometry produced on the previous frame (or Input 1 on Start Frame)"""
+    bl_idname = "APR_GEO_prevframe"
     bl_label = "Prev Frame"
     bl_icon = "RECOVER_LAST"
     CATEGORY = "Dynamics"
@@ -425,13 +425,13 @@ class APR_SOP_prevframe(APR_Node, bpy.types.Node):
         return Geo()
 
 
-class APR_SOP_sopsolver(APR_Node, bpy.types.Node):
-    """SOP Solver: dive in (I) to run any SOP network iteratively frame-by-frame with RAM feedback"""
-    bl_idname = "APR_SOP_sopsolver"
-    bl_label = "SOP Solver"
+class APR_GEO_geosolver(APR_Node, bpy.types.Node):
+    """Geometry Solver: dive in (I) to run any geometry network iteratively frame-by-frame with RAM feedback"""
+    bl_idname = "APR_GEO_geosolver"
+    bl_label = "Geometry Solver"
     bl_icon = "PHYSICS"
     CATEGORY = "Dynamics"
-    CHILD = "SOP"
+    CHILD = "GEO"
     INPUTS = ("Input 1", "Input 2", "Input 3", "Input 4")
     TIME_DEP = True
     OWN_INPUTS = True
@@ -442,13 +442,13 @@ class APR_SOP_sopsolver(APR_Node, bpy.types.Node):
 
     def setup_child(self):
         t = self.child
-        pf = t.nodes.new("APR_SOP_prevframe")
+        pf = t.nodes.new("APR_GEO_prevframe")
         pf.name = "Prev_Frame"
         pf.location = (-100, 120)
-        inp = t.nodes.new("APR_SOP_subnetinput")
+        inp = t.nodes.new("APR_GEO_subnetinput")
         inp.name = "Input_1"
         inp.location = (100, 120)
-        o = t.nodes.new("APR_SOP_output")
+        o = t.nodes.new("APR_GEO_output")
         o.location = (0, -80)
         t.links.new(pf.outputs[0], o.inputs[0])
         pf.flag_display = pf.flag_render = False
@@ -534,10 +534,10 @@ class APR_SOP_sopsolver(APR_Node, bpy.types.Node):
 
 
 class APR_OT_solver_reset(bpy.types.Operator):
-    """Clear this SOP Solver's RAM simulation cache"""
+    """Clear this Geometry Solver's RAM simulation cache"""
     bl_idname = "aether_procedural.solver_reset"
-    bl_label = "Reset SOP Solver"
-    node: bpy.props.StringProperty(description="Target SOP Solver node name")
+    bl_label = "Reset Geometry Solver"
+    node: bpy.props.StringProperty(description="Target Geometry Solver node name")
     tree: bpy.props.StringProperty(description="Owning network node tree name")
 
     def execute(self, context):
@@ -549,5 +549,5 @@ class APR_OT_solver_reset(bpy.types.Operator):
         return {"FINISHED"}
 
 
-CLASSES = (APR_SOP_file, APR_SOP_timeshift, APR_SOP_subnet, APR_SOP_subnetinput, APR_SOP_foreach_begin,
-           APR_SOP_foreach_end, APR_SOP_prevframe, APR_SOP_sopsolver, APR_OT_solver_reset)
+CLASSES = (APR_GEO_file, APR_GEO_timeshift, APR_GEO_subnet, APR_GEO_subnetinput, APR_GEO_foreach_begin,
+           APR_GEO_foreach_end, APR_GEO_prevframe, APR_GEO_geosolver, APR_OT_solver_reset)

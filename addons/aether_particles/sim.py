@@ -98,7 +98,7 @@ class Collider:
 
 
 class Replicate:
-    """POP Replicate: spawn children from parents at an event."""
+    """Particle Replicate: spawn children from parents at an event."""
 
     def __init__(self, count=10, speed=3.0, spread=1.0, inherit=0.3, life=1.0, life_var=0.3, size_scale=0.5,
                  color_mode="INHERIT", hue_min=0.0, hue_max=1.0, max_gen=1, drag=1.0, prob=1.0):

@@ -235,7 +235,7 @@ def draw_network():
         e = cook.entry(n)
 
         # Display flag accent bar along the left inside edge of the right flags / bottom
-        if getattr(n, "flag_display", False) and "OBJ" not in n.CONTEXTS:
+        if getattr(n, "flag_display", False) and "SCENE" not in n.CONTEXTS:
             c = COLORS["flag_display"]
             _add_rect(tris, x0 - 1, y0 - 2.5 * s * z, x1 + 1, y0, (c[0], c[1], c[2], 0.9))
 
@@ -279,8 +279,8 @@ def draw_network():
                     ty = py + (12 * s if not is_out else -22 * s)
                     tooltips.append((px, ty, label))
 
-        # Compact visual dot for APR_SOP_dot / APR_DOP_dot
-        if n.bl_idname in ("APR_SOP_dot", "APR_DOP_dot"):
+        # Compact visual dot for APR_GEO_dot / APR_DYN_dot
+        if n.bl_idname in ("APR_GEO_dot", "APR_DYN_dot"):
             cx, cy = (x0 + x1) * 0.5, (y0 + y1) * 0.5
             dr = max(7.0 * s * z, 5.0 * s)
             _add_disk(tris, cx, cy, dr + 2.0, (0.95, 0.97, 1.0, 0.95) if n.select else (0.12, 0.14, 0.18, 0.95))
@@ -309,7 +309,7 @@ def draw_network():
                 pw, ph = blf.dimensions(0, lbl)
                 _add_rect(tris, tx - 4 * s, mid_y - 3 * s, tx + pw + 5 * s, mid_y + ph + 3 * s, pcol)
                 texts.append((tx, mid_y, lbl, (0.05, 0.06, 0.08, 1.0)))
-            elif e.geo is not None and z >= 0.55 and n.bl_idname not in ("APR_SOP_dot", "APR_DOP_dot"):
+            elif e.geo is not None and z >= 0.55 and n.bl_idname not in ("APR_GEO_dot", "APR_DYN_dot"):
                 blocked = any(nm != n.name and rx0 < tx + 75 * s and rx1 > tx - 12 * s and ry0 < y1 and ry1 > y0
                               for nm, (rx0, ry0, rx1, ry1) in rects.items())
                 if not blocked or n.select:
@@ -489,7 +489,7 @@ def _map_palette(t, palette="VIRIDIS"):
 def _iter_visible_geos():
     for t in cook.obj_trees():
         for n in t.nodes:
-            if n.bl_idname != "APR_OBJ_geo" or not getattr(n, "flag_display", False) or n.child is None:
+            if n.bl_idname != "APR_SCN_geo" or not getattr(n, "flag_display", False) or n.child is None:
                 continue
             ob = getattr(n, "out_object", None)
             if ob is None:

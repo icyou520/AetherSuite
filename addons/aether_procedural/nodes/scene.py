@@ -1,4 +1,4 @@
-"""Object level (OBJ) nodes: Geometry containers that own a SOP network and one output Blender object, plus Null,
+"""Scene level nodes: Geometry containers that own a geometry network and one output Blender object, plus Null,
 Camera and Light objects."""
 
 import bpy
@@ -14,8 +14,8 @@ _TRANSFORM = ("Transform", ["translate", "rotate", "scale", "uniform_scale"])
 
 
 class _ObjNode:
-    """Shared transform + OBJ parenting hierarchy for OBJ nodes."""
-    CONTEXTS = ("OBJ",)
+    """Shared transform + scene parenting hierarchy for scene nodes."""
+    CONTEXTS = ("SCENE",)
     CATEGORY = "Object"
     SOCKET = "APR_ObjSocket"
     INPUTS = ("Parent",)
@@ -62,15 +62,15 @@ def _remove_managed(ob):
         pass
 
 
-class APR_OBJ_geo(_ObjNode, APR_Node, bpy.types.Node):
-    """Geometry object: dive inside (I, Enter or double-click) to build its SOP network"""
-    bl_idname = "APR_OBJ_geo"
+class APR_SCN_geo(_ObjNode, APR_Node, bpy.types.Node):
+    """Geometry object: dive inside (I, Enter or double-click) to build its geometry network"""
+    bl_idname = "APR_SCN_geo"
     bl_label = "Geometry"
     bl_icon = "OUTLINER_OB_MESH"
-    CHILD = "SOP"
+    CHILD = "GEO"
     PARAMS = (_TRANSFORM, ("Render", ["material"]))
 
-    material: PR.M("Material", desc="Material applied to the whole object (Material SOP assigns per primitive)")
+    material: PR.M("Material", desc="Material applied to the whole object (Material node assigns per primitive)")
     out_object: PointerProperty(type=bpy.types.Object, description="Managed Blender output object driven by this Geometry container")
     out_render: PointerProperty(type=bpy.types.Object, description="Managed Blender render-flag object when Render flag differs from Display flag")
 
@@ -97,16 +97,16 @@ class APR_OBJ_geo(_ObjNode, APR_Node, bpy.types.Node):
         if self.is_empty():
             box = layout.box()
             box.label(text="This geometry network is empty", icon="INFO")
-            box.label(text="Dive inside (I / Enter / double-click), then Tab to add SOPs")
+            box.label(text="Dive inside (I / Enter / double-click), then Tab to add nodes")
         ob = self.out_object
         if ob is not None:
             layout.label(text=f"Output object: {ob.name}", icon="OBJECT_DATA")
 
 
 class _ManagedObj(_ObjNode):
-    """OBJ node that drives one Blender object of a fixed type."""
+    """scene node that drives one Blender object of a fixed type."""
     OB_TYPE = "EMPTY"
-    out_object: PointerProperty(type=bpy.types.Object, description="Managed Blender object driven by this OBJ node")
+    out_object: PointerProperty(type=bpy.types.Object, description="Managed Blender object driven by this scene node")
 
     def make_data(self):
         return None
@@ -157,9 +157,9 @@ class _ManagedObj(_ObjNode):
             layout.label(text=f"Output object: {self.out_object.name}", icon="OBJECT_DATA")
 
 
-class APR_OBJ_null(_ManagedObj, APR_Node, bpy.types.Node):
-    """Null: an empty transform (handy as a reference for Object Merge or ch() expressions)"""
-    bl_idname = "APR_OBJ_null"
+class APR_SCN_null(_ManagedObj, APR_Node, bpy.types.Node):
+    """Null: an empty transform (handy as a reference for Object Import or ch() expressions)"""
+    bl_idname = "APR_SCN_null"
     bl_label = "Null"
     bl_icon = "EMPTY_AXIS"
     PARAMS = (_TRANSFORM, "display_size")
@@ -170,9 +170,9 @@ class APR_OBJ_null(_ManagedObj, APR_Node, bpy.types.Node):
             ob.empty_display_size = p["display_size"]
 
 
-class APR_OBJ_camera(_ManagedObj, APR_Node, bpy.types.Node):
+class APR_SCN_camera(_ManagedObj, APR_Node, bpy.types.Node):
     """Camera object"""
-    bl_idname = "APR_OBJ_camera"
+    bl_idname = "APR_SCN_camera"
     bl_label = "Camera"
     bl_icon = "OUTLINER_OB_CAMERA"
     OB_TYPE = "CAMERA"
@@ -203,9 +203,9 @@ class APR_OBJ_camera(_ManagedObj, APR_Node, bpy.types.Node):
 _LIGHTS = [("POINT", "Point", ""), ("SUN", "Distant (Sun)", ""), ("SPOT", "Spot", ""), ("AREA", "Area", "")]
 
 
-class APR_OBJ_light(_ManagedObj, APR_Node, bpy.types.Node):
+class APR_SCN_light(_ManagedObj, APR_Node, bpy.types.Node):
     """Light object"""
-    bl_idname = "APR_OBJ_light"
+    bl_idname = "APR_SCN_light"
     bl_label = "Light"
     bl_icon = "OUTLINER_OB_LIGHT"
     OB_TYPE = "LIGHT"
@@ -251,11 +251,11 @@ def _note_color_update(self, context):
 
 
 class APR_UI_note(APR_Node, bpy.types.Node):
-    """Sticky Note: canvas annotation available in OBJ, SOP and DOP networks (Shift+S)"""
+    """Sticky Note: canvas annotation available in scene, geometry and dynamics networks (Shift+S)"""
     bl_idname = "APR_UI_note"
     bl_label = "Sticky Note"
     bl_icon = "TEXT"
-    CONTEXTS = ("OBJ", "SOP", "DOP")
+    CONTEXTS = ("SCENE", "GEO", "DYN")
     CATEGORY = "Utility"
     INPUTS = ()
     OUTPUTS = ()
@@ -297,4 +297,4 @@ class APR_UI_note(APR_Node, bpy.types.Node):
             col.label(text="...")
 
 
-CLASSES = (APR_OBJ_geo, APR_OBJ_null, APR_OBJ_camera, APR_OBJ_light, APR_UI_note)
+CLASSES = (APR_SCN_geo, APR_SCN_null, APR_SCN_camera, APR_SCN_light, APR_UI_note)

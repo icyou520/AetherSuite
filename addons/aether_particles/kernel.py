@@ -10,7 +10,7 @@ import tempfile
 
 import numpy as np
 
-SRC = os.path.join(os.path.dirname(__file__), "pops.c")
+SRC = os.path.join(os.path.dirname(__file__), "particle_ops.c")
 _lib = None
 
 F = ctypes.POINTER(ctypes.c_float)
@@ -39,7 +39,7 @@ def load():
     with open(SRC, "rb") as f:
         tag = hashlib.sha1(f.read() + platform.machine().encode()).hexdigest()[:10]
     ext = {"Darwin": ".dylib", "Windows": ".dll"}.get(platform.system(), ".so")
-    out = os.path.join(_cache_dir(), f"pops_{tag}{ext}")
+    out = os.path.join(_cache_dir(), f"particle_ops_{tag}{ext}")
     pre = os.path.join(os.path.dirname(SRC), "bin", os.path.basename(out))
     if os.path.isfile(pre):
         out = pre

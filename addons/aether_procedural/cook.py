@@ -56,7 +56,7 @@ def clear_cancel():
 
 
 def check_cancel():
-    """Check inside heavy iterative SOPs/DOPs; raises CookCancelled if cancelled."""
+    """Check inside heavy iterative geometry and dynamics nodes; raises CookCancelled if cancelled."""
     if STATE.get("cancel"):
         raise CookCancelled("Cook cancelled")
 
@@ -201,7 +201,7 @@ def display_node(tree, render=False):
 
 def output_node(tree, index=0):
     for n in tree.nodes:
-        if n.bl_idname == "APR_SOP_output" and getattr(n, "output_index", 0) == index:
+        if n.bl_idname == "APR_GEO_output" and getattr(n, "output_index", 0) == index:
             return n
     return display_node(tree)
 
@@ -353,13 +353,13 @@ def cook_tree_output(tree, ctx, render=False):
 
 
 def resolve_parm(node, path):
-    """'parm', 'node/parm', '../node/parm', '../parent_parm', '/obj/geo1/box1/parm' -> (node, parm)."""
+    """'parm', 'node/parm', '../node/parm', '../parent_parm', '/scene/geo1/box1/parm' -> (node, parm)."""
     parts = path.strip().split("/")
     prop = parts[-1]
     nodes = parts[:-1]
     if path.startswith("/"):
         full = "/".join(parts[:-2])
-        tree = bpy.data.node_groups.get(full or "/obj") if full else None
+        tree = bpy.data.node_groups.get(full or "/scene") if full else None
         name = parts[-2] if len(parts) >= 2 else ""
         n = tree.nodes.get(name) if tree else None
         return (n, prop) if n else (None, prop)
@@ -500,7 +500,7 @@ def cook_objnode(objnode, ctx):
 
 
 def obj_trees():
-    return [t for t in bpy.data.node_groups if t.bl_idname == TREE and t.apr_context == "OBJ"]
+    return [t for t in bpy.data.node_groups if t.bl_idname == TREE and t.apr_context == "SCENE"]
 
 
 def cook_all(scene=None, depsgraph=None, frame=None):
@@ -682,7 +682,7 @@ def version(kind, name):
 
 
 def _poll_texts():
-    """Text datablocks have no update notifications: recook wrangles whose code text changed."""
+    """Text datablocks have no update notifications: recook scripts whose code text changed."""
     texts = REFS.get("texts")
     if texts:
         for name, h in list(texts.items()):

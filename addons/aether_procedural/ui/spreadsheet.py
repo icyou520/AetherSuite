@@ -128,7 +128,7 @@ def draw_spreadsheet_ui(layout, context, max_cols=5):
         layout.label(text="No active Aether Procedural network", icon="INFO")
         return
     if n is None:
-        layout.label(text="Select a SOP node to inspect geometry", icon="INFO")
+        layout.label(text="Select a geometry node to inspect geometry", icon="INFO")
         return
     hdr = layout.row(align=True)
     hdr.label(text=f"{n.name} ({n.bl_label})", icon="SPREADSHEET")
@@ -223,7 +223,7 @@ class APR_PT_spreadsheet(bpy.types.Panel):
 
 
 class APR_OT_spreadsheet_popup(bpy.types.Operator):
-    """Open a wide floating Geometry Spreadsheet inspector for the active SOP node (Ctrl+Shift+S)"""
+    """Open a wide floating Geometry Spreadsheet inspector for the active geometry node (Ctrl+Shift+S)"""
     bl_idname = "aether_procedural.spreadsheet_popup"
     bl_label = "Geometry Spreadsheet"
 

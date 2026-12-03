@@ -65,7 +65,7 @@ build_c_kernel 3 aether_fluids    flip.c   flip   "-ffast-math"
 build_c_kernel 4 aether_cloth     cloth.c  cloth  "-ffast-math"
 build_c_kernel 5 aether_weaver    weaver.c weaver "-ffast-math"
 build_c_kernel 6 aether_softbody  xpbd.c   xpbd   "-ffp-contract=fast"
-build_c_kernel 7 aether_particles pops.c   pops   "-ffast-math"
+build_c_kernel 7 aether_particles particle_ops.c particle_ops "-ffast-math"
 
 # Generate SHA256SUMS.txt for transparent security auditing
 (

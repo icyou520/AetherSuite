@@ -83,7 +83,7 @@ class APR_PT_spares(bpy.types.Panel):
 
 
 def draw_spares(layout, n):
-    layout.label(text="Read with ch(\"name\") in expressions and wrangles")
+    layout.label(text="Read with ch(\"name\") in expressions and scripts")
     for i, s in enumerate(n.spares):
         r = layout.row(align=True)
         r.prop(s, "name", text="")
@@ -143,7 +143,7 @@ def node_header(self, context):
     if t is None:
         lay.operator("aether_procedural.open_network", icon="NODETREE")
         return
-    # Clickable network breadcrumb bar: /obj > geometry1 > dopnetwork1
+    # Clickable network breadcrumb bar: /scene > geometry1 > dynnetwork1
     row = lay.row(align=True)
     if len(sp.path) > 1:
         row.operator("aether_procedural.up", text="", icon="FILE_PARENT")
@@ -151,7 +151,7 @@ def node_header(self, context):
         nt = item.node_tree
         seg = nt.apr_path.rsplit("/", 1)[-1] if nt else "?"
         if idx == 0:
-            seg = nt.apr_path if nt else "/obj"
+            seg = nt.apr_path if nt else "/scene"
         op = row.operator("aether_procedural.jump_path", text=seg, depress=(idx == len(sp.path) - 1))
         op.depth = idx + 1
     row = lay.row(align=True)
@@ -253,7 +253,7 @@ def draw_ramps(layout, n):
         hdr = box.row(align=True)
         hdr.label(text=r.name, icon="IPO_BEZIER")
         hdr.prop(r, "kind", text="")
-        if n.bl_idname != "APR_SOP_attribramp":
+        if n.bl_idname != "APR_GEO_attribramp":
             rm = hdr.operator("aether_procedural.ramp_remove", text="", icon="X", emboss=False)
             rm.node, rm.tree, rm.ramp_index = n.name, n.id_data.name, ri
         prow = box.row(align=True)
@@ -398,7 +398,7 @@ class APR_OT_ramp_preset(bpy.types.Operator):
         return {"FINISHED"}
 
 
-# --------------------------------------------------------------------- Presets & Digital Assets
+# --------------------------------------------------------------------- Presets & Aether Assets
 class APR_MT_presets(bpy.types.Menu):
     """Save or load parameter presets for this node type"""
     bl_idname = "APR_MT_presets"
@@ -477,13 +477,13 @@ def _promote_items(self, context):
 
 
 class APR_OT_asset_promote(bpy.types.Operator):
-    """Promote a child node parameter to this Subnetwork's top-level Digital Asset interface"""
+    """Promote a child node parameter to this Subnetwork's top-level Aether Asset interface"""
     bl_idname = "aether_procedural.asset_promote"
     bl_label = "Promote Child Parameter"
     bl_options = {"UNDO"}
     subnet: bpy.props.StringProperty()
     tree: bpy.props.StringProperty()
-    target: bpy.props.EnumProperty(name="Parameter", items=_promote_items, description="Child node parameter to expose on this Subnetwork's top-level Digital Asset interface")
+    target: bpy.props.EnumProperty(name="Parameter", items=_promote_items, description="Child node parameter to expose on this Subnetwork's top-level Aether Asset interface")
     spare_name: bpy.props.StringProperty(name="Interface Name", default="", description="Optional custom label for the promoted parameter (blank uses the parameter's name)")
 
     def invoke(self, context, event):
@@ -504,12 +504,12 @@ class APR_OT_asset_promote(bpy.types.Operator):
 
 
 class APR_OT_asset_save(bpy.types.Operator):
-    """Save this Subnetwork as a reusable Aether Digital Asset (appears in Tab > Digital Assets)"""
+    """Save this Subnetwork as a reusable Aether Asset (appears in Tab > Aether Assets)"""
     bl_idname = "aether_procedural.asset_save"
-    bl_label = "Save Digital Asset (ADA)"
+    bl_label = "Save Aether Asset"
     subnet: bpy.props.StringProperty()
     tree: bpy.props.StringProperty()
-    asset_name: bpy.props.StringProperty(name="Asset Name", default="", description="Name of the saved Digital Asset (appears under Tab > Digital Assets)")
+    asset_name: bpy.props.StringProperty(name="Asset Name", default="", description="Name of the saved Aether Asset (appears under Tab > Aether Assets)")
 
     def invoke(self, context, event):
         _, sub = _resolve_node(context, self.tree, self.subnet)
@@ -523,22 +523,22 @@ class APR_OT_asset_save(bpy.types.Operator):
         if sub is None or sub.child is None:
             return {"CANCELLED"}
         path = assets.save_asset(sub, self.asset_name or sub.asset_name or sub.name)
-        self.report({"INFO"}, f"Saved Digital Asset to {path}")
+        self.report({"INFO"}, f"Saved Aether Asset to {path}")
         return {"FINISHED"}
 
 
 class APR_OT_add_asset(bpy.types.Operator):
-    """Instantiate a saved Aether Digital Asset in the active SOP network"""
+    """Instantiate a saved Aether Asset in the active geometry network"""
     bl_idname = "aether_procedural.add_asset"
-    bl_label = "Add Digital Asset"
+    bl_label = "Add Aether Asset"
     bl_options = {"UNDO"}
-    filepath: bpy.props.StringProperty(description="File path of the saved .json Digital Asset to instantiate")
+    filepath: bpy.props.StringProperty(description="File path of the saved .json Aether Asset to instantiate")
 
     @classmethod
     def description(cls, context, properties):
         import os
-        nm = os.path.splitext(os.path.basename(properties.filepath or ""))[0] or "Digital Asset"
-        return f"Instantiate saved Digital Asset '{nm}' as a Subnetwork node in the active SOP network"
+        nm = os.path.splitext(os.path.basename(properties.filepath or ""))[0] or "Aether Asset"
+        return f"Instantiate saved Aether Asset '{nm}' as a Subnetwork node in the active geometry network"
 
     def execute(self, context):
         from .. import assets

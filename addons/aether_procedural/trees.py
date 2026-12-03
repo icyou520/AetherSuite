@@ -1,4 +1,4 @@
-"""Network tree (OBJ / SOP / DOP contexts), geometry socket and the procedural node base class."""
+"""Network tree (scene / geometry / dynamics contexts), geometry socket and the procedural node base class."""
 
 import re
 
@@ -8,9 +8,9 @@ from bpy.props import BoolProperty, CollectionProperty, EnumProperty, IntPropert
 from . import params as PR
 
 TREE = "APR_NetworkTree"
-CONTEXTS = [("OBJ", "Object", "Object level: geometry containers"),
-            ("SOP", "Geometry", "Geometry (SOP) network"),
-            ("DOP", "Dynamics", "Dynamics (DOP) network")]
+CONTEXTS = [("SCENE", "Scene", "Scene level: geometry containers"),
+            ("GEO", "Geometry", "Geometry network"),
+            ("DYN", "Dynamics", "Dynamics network")]
 
 
 def _tree_update(self, context):
@@ -19,13 +19,13 @@ def _tree_update(self, context):
 
 
 class APR_NetworkTree(bpy.types.NodeTree):
-    """Aether Procedural network (OBJ / SOP / DOP)"""
+    """Aether Procedural network (scene / geometry / dynamics)"""
     bl_idname = TREE
     bl_label = "Aether Procedural"
     bl_icon = "NODETREE"
 
-    apr_context: EnumProperty(items=CONTEXTS, default="OBJ", description="Network context of this tree (OBJ, SOP, or DOP)")
-    apr_path: StringProperty(default="/obj", description="Hierarchical network path (e.g. /obj/geo1)")
+    apr_context: EnumProperty(items=CONTEXTS, default="SCENE", description="Network context of this tree (scene, geometry or dynamics)")
+    apr_path: StringProperty(default="/scene", description="Hierarchical network path (e.g. /scene/geo1)")
 
     def update(self):
         from . import cook
@@ -48,7 +48,7 @@ class APR_GeoSocket(bpy.types.NodeSocket):
 
 
 class APR_DataSocket(bpy.types.NodeSocket):
-    """DOP data wire (objects, solvers, forces)."""
+    """Dynamics data wire (objects, solvers, forces)."""
     bl_idname = "APR_DataSocket"
     bl_label = "Data"
 
@@ -65,7 +65,7 @@ class APR_DataSocket(bpy.types.NodeSocket):
 
 def _exclusive(flag):
     def update(self, context):
-        if getattr(self, flag) and "OBJ" not in self.CONTEXTS:
+        if getattr(self, flag) and "SCENE" not in self.CONTEXTS:
             for n in self.id_data.nodes:
                 if n != self and getattr(n, flag, False):
                     setattr(n, flag, False)
@@ -112,7 +112,7 @@ _COMP = {"x": 0, "y": 1, "z": 2, "w": 3, "r": 0, "g": 1, "b": 2, "a": 3}
 
 class APR_Node:
     """Mixin for every Aether Procedural node."""
-    CONTEXTS = ("SOP",)
+    CONTEXTS = ("GEO",)
     CATEGORY = "Misc"
     INPUTS = ("Input 1",)
     MULTI = False
@@ -136,7 +136,7 @@ class APR_Node:
     spares: CollectionProperty(type=PR.APR_Spare)
     ramps: CollectionProperty(type=PR.APR_Ramp)
     spare_index: IntProperty(description="Active spare parameter index in the UI list")
-    child: PointerProperty(type=bpy.types.NodeTree, description="Child SOP or DOP network owned by this container node")
+    child: PointerProperty(type=bpy.types.NodeTree, description="Child geometry or dynamics network owned by this container node")
     comment: StringProperty(name="Comment", description="Optional note displayed in the Parameters panel for documentation")
 
     @classmethod
@@ -323,11 +323,11 @@ class APR_Node:
         "pack", "compute_normals", "compute_uv",
     })
     _KEEP_SELECTION_PRIMARY = frozenset({
-        "APR_SOP_groupcreate", "APR_SOP_groupexpr", "APR_SOP_groupcombine", "APR_SOP_grouppromote",
-        "APR_SOP_blast", "APR_SOP_delete", "APR_SOP_attribcreate", "APR_SOP_attribdelete",
-        "APR_SOP_attribpromote", "APR_SOP_attribcopy", "APR_SOP_attribramp", "APR_SOP_attribwrangle",
-        "APR_SOP_attribrandomize", "APR_SOP_attribnoise", "APR_SOP_attribadjust", "APR_SOP_attribblur",
-        "APR_SOP_attribtransfer", "APR_SOP_color",
+        "APR_GEO_groupcreate", "APR_GEO_groupexpr", "APR_GEO_groupcombine", "APR_GEO_grouppromote",
+        "APR_GEO_removegroup", "APR_GEO_delete", "APR_GEO_attribcreate", "APR_GEO_attribdelete",
+        "APR_GEO_attribpromote", "APR_GEO_attribcopy", "APR_GEO_attribramp", "APR_GEO_attribscript",
+        "APR_GEO_attribrandomize", "APR_GEO_attribnoise", "APR_GEO_attribadjust", "APR_GEO_attribblur",
+        "APR_GEO_attribtransfer", "APR_GEO_color",
     })
 
     def _section_groups(self):
@@ -389,13 +389,13 @@ class APR_Node:
         srow = box.row(align=True)
         left = srow.row(align=True)
         left.alignment = "LEFT"
-        sop = left.operator(
+        sec_op = left.operator(
             "aether_procedural.toggle_section",
             text=title,
             icon="DISCLOSURE_TRI_DOWN" if is_open else "DISCLOSURE_TRI_RIGHT",
             emboss=False,
         )
-        sop.node, sop.tree, sop.section = self.name, self.id_data.name, title
+        sec_op.node, sec_op.tree, sec_op.section = self.name, self.id_data.name, title
         if right_text:
             right = srow.row(align=True)
             right.alignment = "RIGHT"
@@ -429,7 +429,7 @@ class APR_Node:
 
         # ---- 2. Contextual Status Banners (only shown when attention is needed) ----
         e = cook.entry(self)
-        if self.flag_bypass and self.CONTEXTS != ("OBJ",):
+        if self.flag_bypass and self.CONTEXTS != ("SCENE",):
             byp = col.box()
             brow = byp.row(align=True)
             brow.label(text="Bypassed (passing Input 1 through)", icon="FORWARD")
@@ -444,7 +444,7 @@ class APR_Node:
                 wb = col.box()
                 wb.label(text=w, icon="INFO")
 
-        # ---- 3. Primary Container Action (Dive Inside for Geometry / DOP / Subnet / Solver) ----
+        # ---- 3. Primary Container Action (Dive Inside for Geometry / Dynamics / Subnet / Solver) ----
         if self.CHILD:
             col.separator(factor=0.25)
             drow = col.row()
@@ -503,7 +503,7 @@ class APR_Node:
             fbox.separator(factor=0.1)
             flags = fbox.row(align=True)
             flags.prop(self, "flag_display", text="Display", toggle=True, icon="HIDE_OFF")
-            if self.CONTEXTS != ("OBJ",):
+            if self.CONTEXTS != ("SCENE",):
                 flags.prop(self, "flag_render", text="Render", toggle=True, icon="RESTRICT_RENDER_OFF")
                 flags.prop(self, "flag_template", text="Template", toggle=True, icon="MOD_WIREFRAME")
                 flags.prop(self, "flag_bypass", text="Bypass", toggle=True, icon="FORWARD")
@@ -623,7 +623,7 @@ class Inputs:
 
 
 class APR_ObjSocket(bpy.types.NodeSocket):
-    """OBJ parenting wire (Parent -> Child transform hierarchy)."""
+    """scene parenting wire (Parent -> Child transform hierarchy)."""
     bl_idname = "APR_ObjSocket"
     bl_label = "Transform"
 

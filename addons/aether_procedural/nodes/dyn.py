@@ -1,4 +1,4 @@
-"""DOP networks: a DOP Network SOP owns a DOP tree of Sim Objects -> Solvers. Bakes run on demand in an isolated
+"""Dynamics networks: a Dynamics Network owns a dynamics tree of Sim Objects -> Solvers. Bakes run on demand in an isolated
 temporary scene, are written to a per-frame .aprgeo cache, and play back (and auto-cook downstream) per frame."""
 
 import fnmatch
@@ -55,16 +55,16 @@ class SimObject:
         self.ob = None
 
 
-def _source_node(objnode, dopnet, p):
-    """(node, socket_index_on_dopnet or None)."""
-    if p["source"] == "SOP":
-        path = p["soppath"].strip()
+def _source_node(objnode, dynnet, p):
+    """(node, socket_index_on_dynnet or None)."""
+    if p["source"] == "GEO":
+        path = p["geopath"].strip()
         if not path:
             return None
-        n, _ = C.resolve_parm(dopnet, path.rstrip("/") + "/_")
+        n, _ = C.resolve_parm(dynnet, path.rstrip("/") + "/_")
         return n
     i = int(p["source"][-1]) - 1
-    srcs = C.input_nodes(dopnet, i)
+    srcs = C.input_nodes(dynnet, i)
     return srcs[0][0] if srcs else None
 
 
@@ -73,7 +73,7 @@ def is_solver(n):
 
 
 def upstream(n, kinds=("object",)):
-    """Walk Data inputs: returns SimObject nodes feeding this node (through Merge, Force, and Constraint DOPs)."""
+    """Walk Data inputs: returns SimObject nodes feeding this node (through Merge, Force, and Constraint nodes)."""
     out = []
     seen = set()
     def _walk(cur):
@@ -94,7 +94,7 @@ def upstream(n, kinds=("object",)):
 
 
 def forces_of(n):
-    """Walk Data inputs and return all active Force & Constraint DOP nodes in upstream-to-downstream order."""
+    """Walk Data inputs and return all active Force & Constraint Dynamics nodes in upstream-to-downstream order."""
     out = []
     seen = set()
     def _walk(cur):
@@ -197,18 +197,18 @@ def _DATA_COLLS():
 
 
 class Job:
-    def __init__(self, scene, start, end, dopnet):
+    def __init__(self, scene, start, end, dynnet):
         self.user_scene = scene
         self.start, self.end = int(start), int(end)
-        self.dopnet = dopnet
-        self.tmp = bpy.data.scenes.new("APR_DOP_bake")
+        self.dynnet = dynnet
+        self.tmp = bpy.data.scenes.new("APR_DYN_bake")
         t, s = self.tmp, scene
         t.render.fps, t.render.fps_base = s.render.fps, s.render.fps_base
         t.gravity, t.use_gravity = s.gravity, s.use_gravity
         t.unit_settings.scale_length = s.unit_settings.scale_length
         t.frame_start, t.frame_end = self.start, self.end
         t.frame_current = self.start
-        self.workdir = tempfile.mkdtemp(prefix="apr_dop_")
+        self.workdir = tempfile.mkdtemp(prefix="apr_dyn_")
         self.extra = {}
         self.animated = []
         self._handler = None
@@ -217,9 +217,9 @@ class Job:
         return bpy.context.temp_override(scene=self.tmp, view_layer=self.tmp.view_layers[0], **kw)
 
     def mesh_object(self, geo, name):
-        me = bpy.data.meshes.new(f"APR_dop_{name}")
+        me = bpy.data.meshes.new(f"APR_dyn_{name}")
         meshio.to_mesh(geo, me)
-        ob = bpy.data.objects.new(f"APR_dop_{name}", me)
+        ob = bpy.data.objects.new(f"APR_dyn_{name}", me)
         self.tmp.collection.objects.link(ob)
         for gname, mask in geo.pgroups.items():
             idx = np.where(np.asarray(mask, bool))[0].tolist()
@@ -329,7 +329,7 @@ class Job:
             except ReferenceError:
                 pass
         bpy.data.scenes.remove(tmp)
-        if os.path.basename(self.workdir).startswith("apr_dop_"):
+        if os.path.basename(self.workdir).startswith("apr_dyn_"):
             shutil.rmtree(self.workdir, ignore_errors=True)
 
 
@@ -345,56 +345,56 @@ def _enable_addon(name):
     return importlib.import_module(name)
 
 
-# --------------------------------------------------------------------- DOP nodes
-class _DopNode(APR_Node):
-    CONTEXTS = ("DOP",)
+# --------------------------------------------------------------------- Dynamics nodes
+class _DynNode(APR_Node):
+    CONTEXTS = ("DYN",)
     SOCKET = DATA
     INPUTS = ()
     OUTPUTS = ("Output",)
 
 
-class _SimObjectBase(_DopNode):
+class _SimObjectBase(_DynNode):
     CATEGORY = "Objects"
     IS_SIMOBJECT = True
-    PARAMS = ("object_name", "source", "soppath", "role", "animated", "pin_group", "velocity",
+    PARAMS = ("object_name", "source", "geopath", "role", "animated", "pin_group", "velocity",
               ("Field Mask", ("field_layer", "field_mode")))
     object_name: PR.S("Object Name", desc="Name in the simulation (point attribute 'name' in the result)")
-    source: PR.E("SOP Source", [("INPUT1", "First Context Geometry", "DOP Network input 1"),
+    source: PR.E("Geometry Source", [("INPUT1", "First Context Geometry", "Dynamics Network input 1"),
                                 ("INPUT2", "Second Context Geometry", ""), ("INPUT3", "Third Context Geometry", ""),
-                                ("INPUT4", "Fourth Context Geometry", ""), ("SOP", "SOP Path", "")], desc="Where this simulation object pulls its input geometry from")
-    soppath: PR.S("SOP Path", desc="e.g. ../../box1 (relative to the DOP Network node)")
+                                ("INPUT4", "Fourth Context Geometry", ""), ("GEO", "Geometry Path", "")], desc="Where this simulation object pulls its input geometry from")
+    geopath: PR.S("Geometry Path", desc="e.g. ../../box1 (relative to the Dynamics Network node)")
     role: PR.E("Role", ROLES, desc="Physical role in the solver: Simulated Body, Collider, Emitter/Source, or Domain")
     animated: PR.B("Use Deforming Geometry", False, desc="Re-cook the source every frame (animated colliders, "
                                                              "deforming emitters)")
     pin_group: PR.S("Pin Group", desc="Point group pinned in place (cloth / weaver / soft body)")
     velocity: PR.V("Initial Velocity", subtype="VELOCITY", desc="Initial linear velocity vector in m/s at simulation start")
-    field_layer: PR.S("Field Layer", desc="Aether Fields layer (from a Field Layer SOP upstream)")
+    field_layer: PR.S("Field Layer", desc="Aether Fields layer (from a Field Layer node upstream)")
     field_mode: PR.E("Field Use", FIELD_MODES, desc="How the Aether Field mask drives this object (Activate, Pin, Tear, Spread, or Break)")
 
     def parm_visible(self, name):
-        if name == "soppath":
-            return self.source == "SOP"
+        if name == "geopath":
+            return self.source == "GEO"
         return True
 
 
-class APR_DOP_object(_SimObjectBase, bpy.types.Node):
-    """A simulated object: geometry from a DOP Network input or a SOP path, with its role in the solve"""
-    bl_idname = "APR_DOP_object"
+class APR_DYN_object(_SimObjectBase, bpy.types.Node):
+    """A simulated object: geometry from a Dynamics Network input or a geometry path, with its role in the solve"""
+    bl_idname = "APR_DYN_object"
     bl_label = "Sim Object"
     bl_icon = "OBJECT_DATA"
 
 
-class APR_DOP_static(_SimObjectBase, bpy.types.Node):
+class APR_DYN_static(_SimObjectBase, bpy.types.Node):
     """Static / animated collision object"""
-    bl_idname = "APR_DOP_static"
+    bl_idname = "APR_DYN_static"
     bl_label = "Static Object"
     bl_icon = "MESH_CUBE"
     role: PR.E("Role", ROLES, default="COLLIDER", desc="Simulation role (defaults to Collider for Static Object)")
 
 
-class APR_DOP_merge(_DopNode, bpy.types.Node):
+class APR_DYN_merge(_DynNode, bpy.types.Node):
     """Merge objects (into one solver) or solvers (into one result)"""
-    bl_idname = "APR_DOP_merge"
+    bl_idname = "APR_DYN_merge"
     bl_label = "Merge"
     bl_icon = "SELECT_EXTEND"
     CATEGORY = "Utility"
@@ -403,9 +403,9 @@ class APR_DOP_merge(_DopNode, bpy.types.Node):
     MULTI = True
 
 
-class APR_DOP_dot(_DopNode, bpy.types.Node):
-    """Compact wire-routing dot for clean DOP network wiring"""
-    bl_idname = "APR_DOP_dot"
+class APR_DYN_dot(_DynNode, bpy.types.Node):
+    """Compact wire-routing dot for clean dynamics network wiring"""
+    bl_idname = "APR_DYN_dot"
     bl_label = "Dot"
     bl_icon = "RADIOBUT_ON"
     CATEGORY = "Utility"
@@ -421,7 +421,7 @@ class APR_DOP_dot(_DopNode, bpy.types.Node):
         pass
 
 
-# --------------------------------------------------------------------- DOP Network SOP
+# --------------------------------------------------------------------- Dynamics Network
 _FRAMES = {}
 
 
@@ -444,43 +444,43 @@ def _safe(s):
     return "".join(c if c.isalnum() else "_" for c in s).strip("_")
 
 
-def dop_signature(dopnet):
-    from .sop_bridge import tree_signature
-    t = dopnet.child
+def dyn_signature(dynnet):
+    from .geo_bridge import tree_signature
+    t = dynnet.child
     parts = [tree_signature(t) if t is not None else "",
-             tuple((k, C._key_value(v)) for k, v in sorted(dopnet.eval_params(C.Ctx()).items())
+             tuple((k, C._key_value(v)) for k, v in sorted(dynnet.eval_params(C.Ctx()).items())
                    if k not in ("cache_dir",))]
     return hashlib.md5(repr(parts).encode()).hexdigest()
 
 
-_DOP_RAM = {}
+_DYN_RAM = {}
 
 
-class APR_SOP_dopnet(APR_Node, bpy.types.Node):
-    """DOP Network: dive in (I) to wire Sim Objects & Forces into Solvers; POP Solver runs live in RAM or Bake to disk"""
-    bl_idname = "APR_SOP_dopnet"
-    bl_label = "DOP Network"
+class APR_GEO_dynnet(APR_Node, bpy.types.Node):
+    """Dynamics Network: dive in (I) to wire Sim Objects & Forces into Solvers; Particle Solver (Live) runs live in RAM or Bake to disk"""
+    bl_idname = "APR_GEO_dynnet"
+    bl_label = "Dynamics Network"
     bl_icon = "PHYSICS"
     CATEGORY = "Dynamics"
-    CHILD = "DOP"
+    CHILD = "DYN"
     INPUTS = ("Input 1", "Input 2", "Input 3", "Input 4")
     TIME_DEP = True
     PARAMS = ("frame_range", "live_ram", "cache_dir", "initial")
-    frame_range: PR.IV("Simulation Frames", (1, 120), desc="Start and end frame range simulated by this DOP Network")
+    frame_range: PR.IV("Simulation Frames", (1, 120), desc="Start and end frame range simulated by this Dynamics Network")
     live_ram: PR.B("Live RAM Playback", True,
-                   desc="Auto-simulate live-capable solvers (POP Solver) in RAM on timeline scrub without baking")
-    cache_dir: PR.S("Cache Folder", "", subtype="DIR_PATH", desc="Empty = $HIP/apr_cache/dop/<network path>")
-    initial: PR.E("Before Bake", [("INPUT", "Show Input 1", ""), ("EMPTY", "No Geometry", "")], desc="What to display before the DOP simulation has been baked")
+                   desc="Auto-simulate live-capable solvers (Particle Solver (Live)) in RAM on timeline scrub without baking")
+    cache_dir: PR.S("Cache Folder", "", subtype="DIR_PATH", desc="Empty = $HIP/apr_cache/dyn/<network path>")
+    initial: PR.E("Before Bake", [("INPUT", "Show Input 1", ""), ("EMPTY", "No Geometry", "")], desc="What to display before the simulation has been baked")
 
     def setup_child(self):
-        o = self.child.nodes.new("APR_DOP_object")
+        o = self.child.nodes.new("APR_DYN_object")
         o.location = (0, 0)
 
     def folder(self, ctx=None):
         hip = ctx.hip if ctx else (os.path.dirname(bpy.data.filepath) if bpy.data.filepath else bpy.app.tempdir)
         if self.cache_dir.strip():
             return bpy.path.abspath(geo_io.expand(self.cache_dir, 1, self.name, hip))
-        return os.path.join(hip, "apr_cache", "dop", _safe(f"{self.id_data.apr_path}/{self.name}"))
+        return os.path.join(hip, "apr_cache", "dyn", _safe(f"{self.id_data.apr_path}/{self.name}"))
 
     def meta(self, ctx=None):
         path = os.path.join(self.folder(ctx), "meta.json")
@@ -496,17 +496,17 @@ class APR_SOP_dopnet(APR_Node, bpy.types.Node):
             m = os.stat(path).st_mtime_ns
         except OSError:
             m = None
-        return (m, dop_signature(self))
+        return (m, dyn_signature(self))
 
     def _cook_live(self, ctx, solvers, p):
         start = int(p["frame_range"][0])
         target = int(round(ctx.frame))
-        sig = dop_signature(self)
+        sig = dyn_signature(self)
         me = C.nid(self)
-        slot = _DOP_RAM.get(me)
+        slot = _DYN_RAM.get(me)
         if slot is None or slot["sig"] != sig:
             slot = {"sig": sig, "states": {}, "frames": {}}
-            _DOP_RAM[me] = slot
+            _DYN_RAM[me] = slot
         if target < start:
             target = start
         if target in slot["frames"]:
@@ -548,10 +548,10 @@ class APR_SOP_dopnet(APR_Node, bpy.types.Node):
                     return self._cook_live(ctx, solvers, p)
             ctx.warn(self, "Not baked: click Bake Simulation")
             return ins.first() if p["initial"] == "INPUT" else Geo()
-        if m.get("signature") != dop_signature(self):
-            ctx.warn(self, "Out of date: the DOP network changed since the bake")
+        if m.get("signature") != dyn_signature(self):
+            ctx.warn(self, "Out of date: the dynamics network changed since the bake")
         f = int(round(min(max(ctx.frame, m["start"]), m["end"])))
-        g = _read_frame(os.path.join(self.folder(ctx), f"dop.{f:04d}.aprgeo"))
+        g = _read_frame(os.path.join(self.folder(ctx), f"dyn.{f:04d}.aprgeo"))
         if g is None:
             ctx.warn(self, f"frame {f} missing from cache")
             return Geo()
@@ -561,15 +561,15 @@ class APR_SOP_dopnet(APR_Node, bpy.types.Node):
         m = self.meta()
         row = layout.row(align=True)
         row.scale_y = 1.3
-        row.operator("aether_procedural.dop_bake", icon="PHYSICS").node = self.name
-        row.operator("aether_procedural.dop_clear", text="", icon="TRASH").node = self.name
-        slot = _DOP_RAM.get(C.nid(self))
+        row.operator("aether_procedural.dyn_bake", icon="PHYSICS").node = self.name
+        row.operator("aether_procedural.dyn_clear", text="", icon="TRASH").node = self.name
+        slot = _DYN_RAM.get(C.nid(self))
         if m is None and slot:
             layout.label(text=f"Live RAM: {len(slot['frames'])} frame(s) cached", icon="PLAY")
         elif m is None:
             layout.label(text="No cache", icon="INFO")
         else:
-            stale = m.get("signature") != dop_signature(self)
+            stale = m.get("signature") != dyn_signature(self)
             layout.label(text=f"Cached {m['start']}-{m['end']} · {m.get('seconds', 0):.1f}s"
                          + (" · OUT OF DATE" if stale else ""), icon="ERROR" if stale else "CHECKMARK")
             for s in m.get("solvers", [])[:6]:
@@ -580,11 +580,11 @@ class APR_SOP_dopnet(APR_Node, bpy.types.Node):
         scene = scene or bpy.context.scene
         tree = self.child
         if tree is None:
-            raise C.NodeError("DOP Network has no network")
+            raise C.NodeError("Dynamics Network has no network")
         out = C.display_node(tree)
         solvers = solvers_of(out)
         if not solvers:
-            raise C.NodeError("Set the display flag on a solver (or a Merge of solvers) inside the DOP network")
+            raise C.NodeError("Set the display flag on a solver (or a Merge of solvers) inside the dynamics network")
         start, end = int(self.frame_range[0]), int(max(self.frame_range[1], self.frame_range[0] + 1))
         ctx0 = C.Ctx(scene, start)
         t0 = time.time()
@@ -641,11 +641,11 @@ class APR_SOP_dopnet(APR_Node, bpy.types.Node):
         folder = self.folder(ctx0)
         os.makedirs(folder, exist_ok=True)
         for fn in os.listdir(folder):
-            if fn.startswith("dop.") and fn.endswith(".aprgeo"):
+            if fn.startswith("dyn.") and fn.endswith(".aprgeo"):
                 os.remove(os.path.join(folder, fn))
         for f, parts in frames.items():
-            geo_io.write_aprgeo(Geo.merge(parts) if parts else Geo(), os.path.join(folder, f"dop.{f:04d}.aprgeo"))
-        meta = {"signature": dop_signature(self), "start": start, "end": end, "seconds": time.time() - t0,
+            geo_io.write_aprgeo(Geo.merge(parts) if parts else Geo(), os.path.join(folder, f"dyn.{f:04d}.aprgeo"))
+        meta = {"signature": dyn_signature(self), "start": start, "end": end, "seconds": time.time() - t0,
                 "solvers": labels, "baked": time.strftime("%Y-%m-%d %H:%M:%S")}
         tmpm = os.path.join(folder, "meta.json.tmp")
         with open(tmpm, "w") as fh:
@@ -655,36 +655,36 @@ class APR_SOP_dopnet(APR_Node, bpy.types.Node):
         return meta
 
     def clear_cache(self):
-        _DOP_RAM.pop(C.nid(self), None)
+        _DYN_RAM.pop(C.nid(self), None)
         folder = self.folder()
         if not os.path.isdir(folder):
             C.forget(self)
             return 0
         n = 0
         for fn in os.listdir(folder):
-            if (fn.startswith("dop.") and fn.endswith(".aprgeo")) or fn == "meta.json":
+            if (fn.startswith("dyn.") and fn.endswith(".aprgeo")) or fn == "meta.json":
                 os.remove(os.path.join(folder, fn))
                 n += 1
         C.forget(self)
         return n
 
 
-# --------------------------------------------------------------------- DOP Import / File Cache
-class APR_SOP_dopimport(APR_Node, bpy.types.Node):
-    """Fetch simulated objects (by name pattern) from a DOP Network's cache"""
-    bl_idname = "APR_SOP_dopimport"
-    bl_label = "DOP Import"
+# --------------------------------------------------------------------- Dynamics Import / File Cache
+class APR_GEO_dynimport(APR_Node, bpy.types.Node):
+    """Fetch simulated objects (by name pattern) from a Dynamics Network's cache"""
+    bl_idname = "APR_GEO_dynimport"
+    bl_label = "Dynamics Import"
     bl_icon = "IMPORT"
     CATEGORY = "Dynamics"
     INPUTS = ()
     TIME_DEP = True
-    PARAMS = ("doppath", "objpattern")
-    doppath: PR.S("DOP Network", "../dopnet1", desc="Path to a DOP Network node")
+    PARAMS = ("dynpath", "objpattern")
+    dynpath: PR.S("Dynamics Network", "../dynnet1", desc="Path to a Dynamics Network node")
     objpattern: PR.S("Objects", "*", desc="Object name pattern(s), space separated, e.g. cloth* collider")
 
     def _net(self, p):
-        n, _ = C.resolve_parm(self, p["doppath"].strip().rstrip("/") + "/_")
-        return n if n is not None and n.bl_idname == "APR_SOP_dopnet" else None
+        n, _ = C.resolve_parm(self, p["dynpath"].strip().rstrip("/") + "/_")
+        return n if n is not None and n.bl_idname == "APR_GEO_dynnet" else None
 
     def extra_key(self, ctx, p):
         n = self._net(p)
@@ -694,7 +694,7 @@ class APR_SOP_dopimport(APR_Node, bpy.types.Node):
     def cook(self, ctx, ins, p):
         n = self._net(p)
         if n is None:
-            raise C.NodeError(f"No DOP Network at '{p['doppath']}'")
+            raise C.NodeError(f"No Dynamics Network at '{p['dynpath']}'")
         g, _k = C.cook_node(n, ctx)
         pats = p["objpattern"].split() or ["*"]
         if pats == ["*"] or "name" not in g.point:
@@ -707,9 +707,9 @@ class APR_SOP_dopimport(APR_Node, bpy.types.Node):
         return g.keep_points(keep)
 
 
-class APR_SOP_filecache(APR_Node, bpy.types.Node):
+class APR_GEO_filecache(APR_Node, bpy.types.Node):
     """Save the input to disk per frame (Save to Disk), then Load from Disk to skip cooking upstream"""
-    bl_idname = "APR_SOP_filecache"
+    bl_idname = "APR_GEO_filecache"
     bl_label = "File Cache"
     bl_icon = "DISK_DRIVE"
     CATEGORY = "Import"
@@ -775,9 +775,9 @@ def _node(context, name):
 
 class APR_OT_dop_bake(bpy.types.Operator):
     """Bake the simulation over its frame range (runs the solvers in an isolated temporary scene)"""
-    bl_idname = "aether_procedural.dop_bake"
+    bl_idname = "aether_procedural.dyn_bake"
     bl_label = "Bake Simulation"
-    node: bpy.props.StringProperty(description="Target DOP Network node name")
+    node: bpy.props.StringProperty(description="Target Dynamics Network node name")
 
     def execute(self, context):
         n = _node(context, self.node)
@@ -802,10 +802,10 @@ class APR_OT_dop_bake(bpy.types.Operator):
 
 
 class APR_OT_dop_clear(bpy.types.Operator):
-    """Delete this DOP Network's cached frames"""
-    bl_idname = "aether_procedural.dop_clear"
+    """Delete this Dynamics Network's cached frames"""
+    bl_idname = "aether_procedural.dyn_clear"
     bl_label = "Clear Cache"
-    node: bpy.props.StringProperty(description="Target DOP Network node name")
+    node: bpy.props.StringProperty(description="Target Dynamics Network node name")
 
     def execute(self, context):
         n = _node(context, self.node)
@@ -821,7 +821,7 @@ class APR_OT_filecache_save(bpy.types.Operator):
     """Cook the input for every frame in range and write it to disk"""
     bl_idname = "aether_procedural.filecache_save"
     bl_label = "Save to Disk"
-    node: bpy.props.StringProperty(description="Target File Cache SOP node name")
+    node: bpy.props.StringProperty(description="Target File Cache geometry node name")
 
     def execute(self, context):
         n = _node(context, self.node)
@@ -837,5 +837,5 @@ class APR_OT_filecache_save(bpy.types.Operator):
         return {"FINISHED"}
 
 
-CLASSES = (APR_DOP_object, APR_DOP_static, APR_DOP_merge, APR_DOP_dot, APR_SOP_dopnet, APR_SOP_dopimport, APR_SOP_filecache,
+CLASSES = (APR_DYN_object, APR_DYN_static, APR_DYN_merge, APR_DYN_dot, APR_GEO_dynnet, APR_GEO_dynimport, APR_GEO_filecache,
            APR_OT_dop_bake, APR_OT_dop_clear, APR_OT_filecache_save)

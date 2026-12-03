@@ -1,5 +1,5 @@
-"""VDB Volume SOPs: VDB from Polygons, VDB Smooth, VDB Reshape, VDB Combine, Convert VDB,
-Points from Volume, Volume Wrangle."""
+"""VDB Volume nodes: VDB from Polygons, VDB Smooth, VDB Reshape, VDB Combine, Convert VDB,
+Points from Volume, Volume Script."""
 
 import bpy
 import numpy as np
@@ -20,9 +20,9 @@ def _first_vol(g, name=""):
     return next(iter(g.volumes.values()))
 
 
-class APR_SOP_vdbfrompolygons(APR_Node, bpy.types.Node):
+class APR_GEO_vdbfrompolygons(APR_Node, bpy.types.Node):
     """Convert polygons into a sparse OpenVDB SDF or Fog volume"""
-    bl_idname = "APR_SOP_vdbfrompolygons"
+    bl_idname = "APR_GEO_vdbfrompolygons"
     bl_label = "VDB from Polygons"
     bl_icon = "OUTLINER_OB_VOLUME"
     CATEGORY = "Volume"
@@ -47,9 +47,9 @@ class APR_SOP_vdbfrompolygons(APR_Node, bpy.types.Node):
         return out
 
 
-class APR_SOP_vdbsmooth(APR_Node, bpy.types.Node):
+class APR_GEO_vdbsmooth(APR_Node, bpy.types.Node):
     """Smooth a VDB volume (SDF or Fog)"""
-    bl_idname = "APR_SOP_vdbsmooth"
+    bl_idname = "APR_GEO_vdbsmooth"
     bl_label = "VDB Smooth"
     bl_icon = "SMOOTHCURVE"
     CATEGORY = "Volume"
@@ -71,9 +71,9 @@ class APR_SOP_vdbsmooth(APR_Node, bpy.types.Node):
         return g
 
 
-class APR_SOP_vdbreshape(APR_Node, bpy.types.Node):
+class APR_GEO_vdbreshape(APR_Node, bpy.types.Node):
     """Dilate, erode, close, or open an SDF VDB volume"""
-    bl_idname = "APR_SOP_vdbreshape"
+    bl_idname = "APR_GEO_vdbreshape"
     bl_label = "VDB Reshape"
     bl_icon = "MOD_DISPLACE"
     CATEGORY = "Volume"
@@ -96,9 +96,9 @@ class APR_SOP_vdbreshape(APR_Node, bpy.types.Node):
         return g
 
 
-class APR_SOP_vdbcombine(APR_Node, bpy.types.Node):
+class APR_GEO_vdbcombine(APR_Node, bpy.types.Node):
     """Combine two VDBs: SDF Union, Intersect, Difference, Smooth Union, Add, Multiply"""
-    bl_idname = "APR_SOP_vdbcombine"
+    bl_idname = "APR_GEO_vdbcombine"
     bl_label = "VDB Combine"
     bl_icon = "MOD_BOOLEAN"
     CATEGORY = "Volume"
@@ -134,9 +134,9 @@ class APR_SOP_vdbcombine(APR_Node, bpy.types.Node):
         return out
 
 
-class APR_SOP_convertvdb(APR_Node, bpy.types.Node):
+class APR_GEO_convertvdb(APR_Node, bpy.types.Node):
     """Convert VDB volume(s) back to clean polygons"""
-    bl_idname = "APR_SOP_convertvdb"
+    bl_idname = "APR_GEO_convertvdb"
     bl_label = "Convert VDB"
     bl_icon = "MESH_DATA"
     CATEGORY = "Volume"
@@ -160,9 +160,9 @@ class APR_SOP_convertvdb(APR_Node, bpy.types.Node):
         return out
 
 
-class APR_SOP_pointsfromvolume(APR_Node, bpy.types.Node):
+class APR_GEO_pointsfromvolume(APR_Node, bpy.types.Node):
     """Fill a mesh or VDB volume's interior with evenly spaced or jittered points"""
-    bl_idname = "APR_SOP_pointsfromvolume"
+    bl_idname = "APR_GEO_pointsfromvolume"
     bl_label = "Points from Volume"
     bl_icon = "OUTLINER_OB_POINTCLOUD"
     CATEGORY = "Volume"
@@ -186,10 +186,10 @@ class APR_SOP_pointsfromvolume(APR_Node, bpy.types.Node):
         return VDB.points_from_volume(vol, p["spacing"], p["jitter"], p["seed"], p["iso"])
 
 
-class APR_SOP_volumewrangle(APR_Node, bpy.types.Node):
+class APR_GEO_volumescript(APR_Node, bpy.types.Node):
     """Run Aether Script over every voxel of a VDB volume (@P, @surface / @density, ch(), noise)"""
-    bl_idname = "APR_SOP_volumewrangle"
-    bl_label = "Volume Wrangle"
+    bl_idname = "APR_GEO_volumescript"
+    bl_label = "Volume Script"
     bl_icon = "SCRIPT"
     CATEGORY = "Volume"
     INPUTS = ("Volume", "Input 2")
@@ -231,6 +231,6 @@ class APR_SOP_volumewrangle(APR_Node, bpy.types.Node):
 
 
 CLASSES = (
-    APR_SOP_vdbfrompolygons, APR_SOP_vdbsmooth, APR_SOP_vdbreshape, APR_SOP_vdbcombine,
-    APR_SOP_convertvdb, APR_SOP_pointsfromvolume, APR_SOP_volumewrangle,
+    APR_GEO_vdbfrompolygons, APR_GEO_vdbsmooth, APR_GEO_vdbreshape, APR_GEO_vdbcombine,
+    APR_GEO_convertvdb, APR_GEO_pointsfromvolume, APR_GEO_volumescript,
 )

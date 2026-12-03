@@ -1,4 +1,4 @@
-"""Aether Fields SOPs: Field Layer (bake a growth / spread / heat field on the input), Attribute from Field (sample a
+"""Aether Fields nodes: Field Layer (bake a growth / spread / heat field on the input), Attribute from Field (sample a
 baked layer onto points) and Growth Geometry (vines, scatter, coating driven by a field)."""
 
 import hashlib
@@ -18,8 +18,8 @@ from .. import meshio
 from .. import params as PR
 from ..geo import Geo
 from ..trees import APR_Node
-from .dop import _enable_addon
-from .sop_bridge import CarrierMixin, _gn_input, _gn_sockets, _val, realize_tree, track_objects
+from .dyn import _enable_addon
+from .geo_bridge import CarrierMixin, _gn_input, _gn_sockets, _val, realize_tree, track_objects
 
 ADDON = "aether_fields"
 _LAYER_SKIP = {"cache", "preview", "color", "name", "auto_bake", "show", "rna_type"}
@@ -71,9 +71,9 @@ def _channels(folder, frame):
     return out
 
 
-class APR_SOP_fieldlayer(CarrierMixin, APR_Node, bpy.types.Node):
+class APR_GEO_fieldlayer(CarrierMixin, APR_Node, bpy.types.Node):
     """Bake an Aether Fields layer (fire front, ivy, rust, frost, melt ...) on the input; outputs per-point channels"""
-    bl_idname = "APR_SOP_fieldlayer"
+    bl_idname = "APR_GEO_fieldlayer"
     bl_label = "Field Layer"
     bl_icon = "FORCE_TURBULENCE"
     CATEGORY = "Fields"
@@ -216,9 +216,9 @@ class APR_SOP_fieldlayer(CarrierMixin, APR_Node, bpy.types.Node):
 _FORCE = set()
 
 
-class APR_SOP_attribfromfield(APR_Node, bpy.types.Node):
+class APR_GEO_attribfromfield(APR_Node, bpy.types.Node):
     """Sample a baked field layer (from input 2's Field Layer, or a scene object) onto the input points"""
-    bl_idname = "APR_SOP_attribfromfield"
+    bl_idname = "APR_GEO_attribfromfield"
     bl_label = "Attribute from Field"
     bl_icon = "MOD_VERTEX_WEIGHT"
     CATEGORY = "Fields"
@@ -284,9 +284,9 @@ SCATTER_STYLES = [(k, k.replace("_", " ").title(), "") for k in ("MOSS", "CRYSTA
 COAT_STYLES = [(k, k.replace("_", " ").title(), "") for k in ("MOSS_CARPET", "ICE", "SLIME", "RUST_CRUST", "SNOW")]
 
 
-class APR_SOP_growth(CarrierMixin, APR_Node, bpy.types.Node):
+class APR_GEO_growth(CarrierMixin, APR_Node, bpy.types.Node):
     """Grow geometry from a Field Layer: vines (Vines / Branching layers), scatter or coating"""
-    bl_idname = "APR_SOP_growth"
+    bl_idname = "APR_GEO_growth"
     bl_label = "Growth Geometry"
     bl_icon = "OUTLINER_OB_CURVES"
     CATEGORY = "Fields"
@@ -337,7 +337,7 @@ class APR_SOP_growth(CarrierMixin, APR_Node, bpy.types.Node):
         geo_mod = importlib.import_module(f"{ADDON}.geo")
         g = ins.first()
         if "afd_carrier" not in g.detail:
-            raise C.NodeError("Input 1 must come from a Field Layer SOP")
+            raise C.NodeError("Input 1 must come from a Field Layer node")
         surf = bpy.data.objects.get(str(g.detail["afd_carrier"].reshape(-1)[0]))
         lname = str(g.detail["afd_layer"].reshape(-1)[0])
         layer = surf.aether_field.layers.get(lname) if surf is not None else None
@@ -405,7 +405,7 @@ class APR_OT_field_bake(bpy.types.Operator):
     """Bake this Field Layer now"""
     bl_idname = "aether_procedural.field_bake"
     bl_label = "Bake Field"
-    node: bpy.props.StringProperty(description="Target Field Layer SOP node name")
+    node: bpy.props.StringProperty(description="Target Field Layer geometry node name")
 
     def execute(self, context):
         n = _node(context, self.node)
@@ -419,4 +419,4 @@ class APR_OT_field_bake(bpy.types.Operator):
         return {"FINISHED"}
 
 
-CLASSES = (APR_SOP_fieldlayer, APR_SOP_attribfromfield, APR_SOP_growth, APR_OT_field_bake)
+CLASSES = (APR_GEO_fieldlayer, APR_GEO_attribfromfield, APR_GEO_growth, APR_OT_field_bake)

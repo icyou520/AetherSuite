@@ -1,4 +1,4 @@
-"""Bridge SOPs: run geometry through standard Blender (any mesh modifier, Geometry Nodes groups, bmesh operators)
+"""Bridge nodes: run geometry through standard Blender (any mesh modifier, Geometry Nodes groups, bmesh operators)
 and the Tessera remesher."""
 
 import hashlib
@@ -143,7 +143,7 @@ class CarrierMixin:
             else meshio.from_object(ob, dg, world=world)
 
 
-# ------------------------------------------------------------------ Blender Modifier SOP
+# ------------------------------------------------------------------ Blender Modifier node
 _MESH_MODS = ("ARRAY", "BEVEL", "BOOLEAN", "BUILD", "CAST", "CORRECTIVE_SMOOTH", "CURVE", "DATA_TRANSFER",
               "DECIMATE", "DISPLACE", "EDGE_SPLIT", "LAPLACIANSMOOTH", "LATTICE", "MASK", "MESH_DEFORM",
               "MIRROR", "NORMAL_EDIT", "OCEAN", "REMESH", "SCREW", "SHRINKWRAP", "SIMPLE_DEFORM", "SKIN", "SMOOTH",
@@ -168,9 +168,9 @@ def _mod_type_update(self, context):
     PR.touch(self, context)
 
 
-class APR_SOP_blendermodifier(CarrierMixin, APR_Node, bpy.types.Node):
+class APR_GEO_blendermodifier(CarrierMixin, APR_Node, bpy.types.Node):
     """Any Blender mesh modifier as a procedural node (its full settings are this node's parameters)"""
-    bl_idname = "APR_SOP_blendermodifier"
+    bl_idname = "APR_GEO_blendermodifier"
     bl_label = "Blender Modifier"
     bl_icon = "MODIFIER"
     CATEGORY = "Blender"
@@ -240,7 +240,7 @@ class APR_SOP_blendermodifier(CarrierMixin, APR_Node, bpy.types.Node):
         return self.evaluate_carrier(ob)
 
 
-# ------------------------------------------------------------------ Geometry Nodes SOP
+# ------------------------------------------------------------------ Geometry Nodes node
 def _gn_poll(self, tree):
     return tree.bl_idname == "GeometryNodeTree"
 
@@ -362,9 +362,9 @@ def new_gn_group(name="APR Geometry Nodes"):
     return ng
 
 
-class APR_SOP_geometrynodes(CarrierMixin, APR_Node, bpy.types.Node):
+class APR_GEO_geometrynodes(CarrierMixin, APR_Node, bpy.types.Node):
     """Run a Geometry Nodes group on the input (group inputs become parameters; inputs 2-4 feed Object sockets)"""
-    bl_idname = "APR_SOP_geometrynodes"
+    bl_idname = "APR_GEO_geometrynodes"
     bl_label = "Geometry Nodes"
     bl_icon = "GEOMETRY_NODES"
     CATEGORY = "Blender"
@@ -478,7 +478,7 @@ class APR_SOP_geometrynodes(CarrierMixin, APR_Node, bpy.types.Node):
         return self.evaluate_carrier(ob)
 
 
-# ------------------------------------------------------------------ bmesh Op SOP
+# ------------------------------------------------------------------ bmesh Op node
 BM_OPS = [
     ("TRIANGULATE", "Triangulate", "Split faces into triangles"),
     ("JOIN_TRIANGLES", "Triangles to Quads", "Join triangle pairs into quads"),
@@ -526,9 +526,9 @@ _BM_PARMS = {
 }
 
 
-class APR_SOP_bmeshop(APR_Node, bpy.types.Node):
+class APR_GEO_bmeshop(APR_Node, bpy.types.Node):
     """Run one of Blender's bmesh operators (bevel, inset, dissolve, bisect, hull, ...) on the input"""
-    bl_idname = "APR_SOP_bmeshop"
+    bl_idname = "APR_GEO_bmeshop"
     bl_label = "bmesh Op"
     bl_icon = "EDITMODE_HLT"
     CATEGORY = "Blender"
@@ -658,7 +658,7 @@ class APR_SOP_bmeshop(APR_Node, bpy.types.Node):
                    use_duplicate=True)
 
 
-# ------------------------------------------------------------------ Tessera Remesh SOP
+# ------------------------------------------------------------------ Tessera Remesh node
 _RESULTS = {}
 _FORCE = set()
 
@@ -722,9 +722,9 @@ def _poly_to_geo(v, f):
     return g
 
 
-class APR_SOP_tessera(APR_Node, bpy.types.Node):
+class APR_GEO_tessera(APR_Node, bpy.types.Node):
     """Tessera remesher: clean quads / game-ready triangles (falls back to Blender's voxel remesh + decimate)"""
-    bl_idname = "APR_SOP_tessera"
+    bl_idname = "APR_GEO_tessera"
     bl_label = "Tessera Remesh"
     bl_icon = "MOD_REMESH"
     CATEGORY = "Blender"
@@ -900,7 +900,7 @@ class APR_OT_gn_new(bpy.types.Operator):
     bl_idname = "aether_procedural.gn_new"
     bl_label = "New Group"
     bl_options = {"UNDO"}
-    node: bpy.props.StringProperty(description="Target Geometry Nodes SOP node name")
+    node: bpy.props.StringProperty(description="Target Geometry Nodes geometry node name")
 
     def execute(self, context):
         n = _node(context, self.node)
@@ -914,7 +914,7 @@ class APR_OT_gn_edit(bpy.types.Operator):
     """Edit this node's Geometry Nodes group (opens a Geometry Node Editor in the parameter pane)"""
     bl_idname = "aether_procedural.gn_edit"
     bl_label = "Edit Group"
-    node: bpy.props.StringProperty(description="Target Geometry Nodes SOP node name")
+    node: bpy.props.StringProperty(description="Target Geometry Nodes geometry node name")
 
     def execute(self, context):
         n = _node(context, self.node)
@@ -936,7 +936,7 @@ class APR_OT_carrier_repair(bpy.types.Operator):
     bl_idname = "aether_procedural.carrier_repair"
     bl_label = "Recreate Modifier"
     bl_options = {"UNDO"}
-    node: bpy.props.StringProperty(description="Target Blender Modifier SOP node name")
+    node: bpy.props.StringProperty(description="Target Blender Modifier geometry node name")
 
     def execute(self, context):
         n = _node(context, self.node)
@@ -957,7 +957,7 @@ def gn_editor_header(self, context):
                          icon="PROPERTIES").ui_type = "PROPERTIES"
 
 
-CLASSES = (APR_SOP_blendermodifier, APR_SOP_geometrynodes, APR_SOP_bmeshop, APR_SOP_tessera,
+CLASSES = (APR_GEO_blendermodifier, APR_GEO_geometrynodes, APR_GEO_bmeshop, APR_GEO_tessera,
            APR_OT_tessera_cook, APR_OT_gn_new, APR_OT_gn_edit, APR_OT_carrier_repair)
 
 

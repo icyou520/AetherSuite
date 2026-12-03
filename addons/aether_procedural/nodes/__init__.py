@@ -2,9 +2,9 @@
 
 import importlib
 
-MODULES = ("obj", "sop_generate", "sop_core", "sop_modify", "sop_attrib", "sop_extra", "sop_modeling",
-           "sop_fx", "sop_heightfield", "sop_vdb", "sop_flow", "sop_code", "sop_bridge",
-           "sop_fields", "sop_aether", "dop", "dop_solvers")
+MODULES = ("scene", "geo_generate", "geo_core", "geo_modify", "geo_attrib", "geo_extra", "geo_modeling",
+           "geo_fx", "geo_terrain", "geo_vdb", "geo_flow", "geo_code", "geo_bridge",
+           "geo_fields", "geo_aether", "dyn", "dyn_solvers")
 _loaded = []
 
 

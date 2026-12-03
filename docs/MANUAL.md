@@ -16,7 +16,7 @@
    - [2.5 Aether Cloth (XPBD Fabric & Tearing)](#25-aether-cloth-xpbd-fabric--tearing)
    - [2.6 Aether Weaver (Unified Cloth, Softbody, Sand & Balloons)](#26-aether-weaver-unified-cloth-softbody-sand--balloons)
    - [2.7 Aether Softbody (Tetrahedral XPBD)](#27-aether-softbody-tetrahedral-xpbd)
-   - [2.8 Aether Particles (High-Throughput POP Solver)](#28-aether-particles-high-throughput-pop-solver)
+   - [2.8 Aether Particles (High-Throughput Particle Solver (Live))](#28-aether-particles-high-throughput-pop-solver)
    - [2.9 Aether Splash (Procedural Liquid Crowns & Trails)](#29-aether-splash-procedural-liquid-crowns--trails)
    - [2.10 Aether Clouds (Volumetric OpenVDB Cloudscapes)](#210-aether-clouds-volumetric-openvdb-cloudscapes)
    - [2.11 Aether Motion (Cloners, Fields & Effectors)](#211-aether-motion-cloners-fields--effectors)
@@ -28,8 +28,8 @@
    - [3.2 The Auto-Installed `Aether Procedural` Workspace](#32-the-auto-installed-aether-procedural-workspace)
    - [3.3 Network Editor Hotkeys & Flags](#33-network-editor-hotkeys--flags)
    - [3.4 Core Node Families (150+ Nodes)](#34-core-node-families-150-nodes)
-   - [3.5 Aether Script (AX) Wrangle Reference](#35-aether-script-ax-wrangle-reference)
-   - [3.6 Running Simulations Inside the Graph (`DOP Network` & Bridges)](#36-running-simulations-inside-the-graph-dop-network--bridges)
+   - [3.5 Aether Script (AX) Reference](#35-aether-script-ax-reference)
+   - [3.6 Running Simulations Inside the Graph (`Dynamics Network` & Bridges)](#36-running-simulations-inside-the-graph-dop-network--bridges)
    - [3.7 Four Step-by-Step Procedural Recipes](#37-four-step-by-step-procedural-recipes)
 4. [End-to-End Multi-Sim Production Pipelines](#4-end-to-end-multi-sim-production-pipelines)
 5. [Performance Tuning & Troubleshooting](#5-performance-tuning--troubleshooting)
@@ -175,8 +175,8 @@ After installing (via the one-click `Install_Aether_Suite.command` from Releases
 
 ---
 
-### 2.8 Aether Particles (High-Throughput POP Solver)
-**Engine:** Compiled C particle engine (`pops.c`) supporting millions of particles with vortex/curl/turbulence fields, orbital attractors, SDF surface bounce/stick collisions, and age-driven trails.
+### 2.8 Aether Particles (High-Throughput Particle Solver (Live))
+**Engine:** Compiled C particle engine (`particle_ops.c`) supporting millions of particles with vortex/curl/turbulence fields, orbital attractors, SDF surface bounce/stick collisions, and age-driven trails.
 
 - **Key Presets (18+):**
   `SPARKS`, `FIREWORKS`, `MAGIC`, `SNOW`, `RAIN`, `DISINTEGRATE`, `SWARM`, `TORNADO`, `CONFETTI`, `GALAXY`, `SPARKLER`, `CROSSETTE`, `COMET`, `BLACK_HOLE`, `METEOR_STORM`, `LEAF_DEVIL`, `SPRINKLER`, `FIZZ`.
@@ -283,9 +283,9 @@ After installing (via the one-click `Install_Aether_Suite.command` from Releases
 Traditional destructive modeling & one-off simulation setups force you to redo work whenever a client asks to *"make the terrain 20% steeper, change the rock density, or adjust bevel width."*
 
 **Aether Procedural** brings a true **vertical, top-to-bottom procedural node graph** inside Blender 5.3 with:
-- **150+ native procedural nodes** across `OBJ`, `SOP` (Surface/Geometry), `HeightField`, `VDB`, `Fields`, and `DOP` (Dynamics/Simulation).
-- **Vectorized NumPy Geometry & Aether Script (AX)** — write concise wrangle expressions (`@P.y += noise(@P * 2.0) * 0.5;`) that execute across tens of thousands of points in milliseconds.
-- **Direct Cross-Sim Integration** — wire procedural masks, terrain, and fractured meshes straight into all **8 native Aether physics solvers** inside a `DOP Network`, or call Blender’s own Modifiers, Geometry Nodes, and **Tessera Remesh** mid-graph!
+- **150+ native procedural nodes** across `Scene`, `Geometry`, `Terrain`, `VDB`, `Fields`, and `Dynamics`.
+- **Vectorized NumPy Geometry & Aether Script (AX)** — write concise script expressions (`@P.y += noise(@P * 2.0) * 0.5;`) that execute across tens of thousands of points in milliseconds.
+- **Direct Cross-Sim Integration** — wire procedural masks, terrain, and fractured meshes straight into all **8 native Aether physics solvers** inside a `Dynamics Network`, or call Blender’s own Modifiers, Geometry Nodes, and **Tessera Remesh** mid-graph!
 
 ---
 
@@ -301,7 +301,7 @@ On startup, `aether_procedural` automatically installs an **`Aether Procedural`*
 |                                   +---------------------------+
 |                                   |     Network Editor        |
 |                                   |  (Top-to-bottom vertical  |
-|                                   |   node graph: OBJ/SOP/DOP)|
+|                                   |   node graph)             |
 +-----------------------------------+---------------------------+
 |                         Timeline / Playbar                    |
 +---------------------------------------------------------------+
@@ -309,7 +309,7 @@ On startup, `aether_procedural` automatically installs an **`Aether Procedural`*
 
 - **Scene View (Left ~58%)** shows the live geometry produced by whichever node carries the **Display Flag** (blue).
 - **Parameter Pane (Top-Right)** updates immediately when you click any node in the graph, displaying artist-friendly hover tooltips and a built-in node guide.
-- **Network Editor (Bottom-Right)** displays your vertical node graph. Double-click a `Geometry` (`OBJ`), `Subnetwork`, or `DOP Network` node (or press `I` / `Enter`) to **dive inside**; press `U` to step **up** one level.
+- **Network Editor (Bottom-Right)** displays your vertical node graph. Double-click a `Geometry`, `Subnetwork`, or `Dynamics Network` node (or press `I` / `Enter`) to **dive inside**; press `U` to step **up** one level.
 
 ---
 
@@ -318,7 +318,7 @@ On startup, `aether_procedural` automatically installs an **`Aether Procedural`*
 | Shortcut | Action |
 |---|---|
 | **`Tab`** | Open fuzzy **Tab Menu** to search & insert any node (with live hover descriptions) |
-| **`I`** / **`Enter`** / **Double-Click** | **Dive inside** a Geometry (`OBJ`), Subnetwork, or `DOP Network` |
+| **`I`** / **`Enter`** / **Double-Click** | **Dive inside** a Geometry, Subnetwork, or `Dynamics Network` |
 | **`U`** | Go **Up** one network level |
 | **`R`** | Toggle **Display Flag** (blue — what you see in the 3D Viewport) |
 | **`T`** | Toggle **Render Flag** (purple — what outputs at render time) |
@@ -348,23 +348,23 @@ On startup, `aether_procedural` automatically installs an **`Aether Procedural`*
 
 | Family | Key Nodes |
 |---|---|
-| **OBJ (Scene)** | `Geometry`, `Null`, `Camera`, `Light`, `Sticky Note` |
+| **Scene** | `Geometry`, `Null`, `Camera`, `Light`, `Sticky Note` |
 | **Generate** | `Box`, `Grid`, `Sphere`, `Tube`, `Torus`, `Circle`, `Line`, `Font`, `Curve`, `Platonic Solids` |
-| **Core & Instancing** | `Null`, `Dot`, `Merge`, `Switch`, `Output`, `Transform`, `Scatter`, `Copy to Points`, `Copy to Curves`, `Copy and Transform`, `Pack`, `Unpack`, `Object Merge` |
-| **Modeling & Deform** | `PolyExtrude`, `PolyBevel`, `PolyReduce`, `PolyFill`, `PolyBridge`, `Divide`, `Convert Line`, `Convex Hull`, `Subdivide`, `Fuse`, `Clean`, `Normal`, `Facet`, `Reverse`, `Mountain`, `Peak`, `Smooth`, `Bend`, `Twist`, `Lattice`, `Resample`, `Sweep`, `PolyWire`, `Boolean`, `Solidify`, `Mirror`, `Clip`, `Carve`, `Ray`, `Point Deform`, `Path Deform`, `Point Relax`, `Match Size`, `Find Shortest Path`, `PolyExpand2D`, `Ends`, `UV Project`, `UV Transform`, `Orient Along Curve`, `RBD Material Fracture` |
-| **Attributes & Groups** | `Attribute Wrangle`, `Attribute Create`, `Attribute Randomize`, `Attribute Noise`, `Attribute Adjust`, `Attribute Ramp`, `Attribute Promote`, `Attribute Transfer`, `Attribute Blur`, `Attribute Copy`, `Attribute Delete`, `Color`, `Measure`, `Connectivity`, `Sort`, `Trail`, `Group Create`, `Group Expression`, `Blast`, `Delete`, `Material` |
-| **HeightFields** | `HeightField`, `HeightField Noise`, `HeightField Erode`, `HeightField Mask by Feature`, `HeightField Scatter`, `Convert HeightField` |
-| **VDB Volumes** | `VDB from Polygons`, `VDB Smooth`, `VDB Reshape`, `VDB Combine`, `Convert VDB`, `Points from Volume`, `Volume Wrangle` |
-| **Flow, Loops & Solvers** | `File`, `Time Shift`, `Subnetwork`, `Subnet Input`, `Block Begin`, `For-Each Loop`, `Prev Frame`, `SOP Solver`, `Reset SOP Solver` |
+| **Core & Instancing** | `Null`, `Dot`, `Merge`, `Switch`, `Output`, `Transform`, `Scatter`, `Copy to Points`, `Copy to Curves`, `Copy and Transform`, `Pack`, `Unpack`, `Object Import` |
+| **Modeling & Deform** | `Extrude`, `Bevel`, `Reduce`, `Fill Holes`, `Bridge`, `Divide`, `Convert Line`, `Convex Hull`, `Subdivide`, `Fuse`, `Clean`, `Normal`, `Facet`, `Reverse`, `Noise Displace`, `Inflate`, `Smooth`, `Bend`, `Twist`, `Lattice`, `Resample`, `Sweep`, `Wire`, `Boolean`, `Solidify`, `Mirror`, `Clip`, `Carve`, `Ray`, `Point Deform`, `Path Deform`, `Point Relax`, `Match Size`, `Shortest Path`, `Expand 2D`, `Ends`, `UV Project`, `UV Transform`, `Orient Along Curve`, `Material Fracture` |
+| **Attributes & Groups** | `Attribute Script`, `Attribute Create`, `Attribute Randomize`, `Attribute Noise`, `Attribute Adjust`, `Attribute Ramp`, `Attribute Promote`, `Attribute Transfer`, `Attribute Blur`, `Attribute Copy`, `Attribute Delete`, `Color`, `Measure`, `Connectivity`, `Sort`, `Trail`, `Group Create`, `Group Expression`, `Remove Group`, `Delete`, `Material` |
+| **Terrains** | `Terrain`, `Terrain Noise`, `Terrain Erode`, `Terrain Feature Mask`, `Terrain Scatter`, `Convert Terrain` |
+| **VDB Volumes** | `VDB from Polygons`, `VDB Smooth`, `VDB Reshape`, `VDB Combine`, `Convert VDB`, `Points from Volume`, `Volume Script` |
+| **Flow, Loops & Solvers** | `File`, `Time Shift`, `Subnetwork`, `Subnet Input`, `Block Begin`, `For-Each Loop`, `Prev Frame`, `Geometry Solver`, `Reset Geometry Solver` |
 | **Aether Fields & Shaders** | `Field Layer`, `Attribute from Field`, `Growth Geometry`, `Bake Field`, `Sim Mask Export`, `Shader Attribute`, `Auto-Wire Shader Attributes` |
 | **Blender & Tessera Bridges** | `Blender Modifier`, `Geometry Nodes`, `bmesh Op`, `Tessera Remesh`, `Remesh` |
-| **DOP Dynamics & Aether Solvers** | `DOP Network`, `DOP Import`, `Sim Object`, `Static Object`, `File Cache`, `Bake Simulation`, `Aether Smoke Solver`, `Aether Fluids Solver`, `Aether MPM Solver`, `Aether Fracture Solver`, `Aether Cloth Solver`, `Aether Weaver Solver`, `Aether Softbody Solver`, `Aether Particles Solver`, `Gravity Force`, `POP Wind` |
+| **Dynamics & Aether Solvers** | `Dynamics Network`, `Dynamics Import`, `Sim Object`, `Static Object`, `File Cache`, `Bake Simulation`, `Aether Smoke Solver`, `Aether Fluids Solver`, `Aether MPM Solver`, `Aether Fracture Solver`, `Aether Cloth Solver`, `Aether Weaver Solver`, `Aether Softbody Solver`, `Aether Particles Solver`, `Gravity Force`, `Particle Wind` |
 
 ---
 
-### 3.5 Aether Script (AX) Wrangle Reference
+### 3.5 Aether Script (AX) Reference
 
-Add an **`Attribute Wrangle`** (`Tab → Attribute Wrangle`) to manipulate geometry with concise C-like expressions compiled straight to vectorized NumPy!
+Add an **`Attribute Script`** (`Tab → Attribute Script`) to manipulate geometry with concise C-like expressions compiled straight to vectorized NumPy!
 
 #### Common Built-In Attributes & Variables
 - **Vectors (`v@`):** `@P` (position), `@N` (normal), `@Cd` (color RGB), `@v` (velocity), `@up`, `@uv`, `@rest`, `@scale`
@@ -410,19 +410,19 @@ if (@P.z < chf("min_height")) {
 
 ---
 
-### 3.6 Running Simulations Inside the Graph (`DOP Network` & Bridges)
+### 3.6 Running Simulations Inside the Graph (`Dynamics Network` & Bridges)
 
 You can drive **every Aether simulation** directly inside the procedural graph:
 
-1. **Procedural Geometry → Aether Sim (`DOP Network`):**
-   - Drop a `DOP Network`, dive inside (`I`), wire a `Sim Object` (pointing to your SOP output) and `Static Object` (for colliders) into any of the **8 native Aether DOP Solvers** (`Aether Smoke Solver`, `Aether MPM Solver`, `Aether Fluids Solver`, `Aether Cloth Solver`, `Aether Weaver Solver`, `Aether Softbody Solver`, `Aether Particles Solver`, `Aether Fracture Solver`), add `Gravity Force` / `POP Wind`, and attach a `File Cache` / `Bake Simulation` node.
-   - Outside the DOP Network, bring results back into SOPs with `DOP Import` so you can post-process, smooth, or transfer attributes procedurally!
+1. **Procedural Geometry → Aether Sim (`Dynamics Network`):**
+   - Drop a `Dynamics Network`, dive inside (`I`), wire a `Sim Object` (pointing to your geometry output) and `Static Object` (for colliders) into any of the **8 native Aether Solvers** (`Aether Smoke Solver`, `Aether MPM Solver`, `Aether Fluids Solver`, `Aether Cloth Solver`, `Aether Weaver Solver`, `Aether Softbody Solver`, `Aether Particles Solver`, `Aether Fracture Solver`), add `Gravity Force` / `Particle Wind`, and attach a `File Cache` / `Bake Simulation` node.
+   - Outside the Dynamics Network, bring results back into geometry with `Dynamics Import` so you can post-process, smooth, or transfer attributes procedurally!
 2. **Procedural Masks → Standalone Sims (`Sim Mask Export`):**
    - Compute any procedural attribute (slope, curvature, noise, distance, or `Field Layer`), wire it into **`Sim Mask Export`**, and reference that attribute inside Aether Smoke/Particles/Cloth/MPM emission or tear masks.
 3. **Shader Wiring (`Shader Attribute` + `Auto-Wire Shader Attributes`):**
    - Export `@Cd`, `@temperature`, `@age`, or custom `f@wear` attributes directly to Blender Mesh Attributes and auto-wire them into Principled BSDF nodes!
 4. **Mid-Graph Blender & Tessera Nodes:**
-   - Need a quick clean quad mesh halfway through a VDB boolean graph? Drop **`Tessera Remesh`** right between `Convert VDB` and `Attribute Wrangle`!
+   - Need a quick clean quad mesh halfway through a VDB boolean graph? Drop **`Tessera Remesh`** right between `Convert VDB` and `Attribute Script`!
 
 ---
 
@@ -431,13 +431,13 @@ You can drive **every Aether simulation** directly inside the procedural graph:
 #### Recipe A — Eroded Alpine Terrain + Scattered Boulders
 1. Switch to the **`Aether Procedural`** workspace tab and dive into the default `Geometry` node (`I`).
 2. Press `Tab` and build this vertical chain:
-   - **`HeightField`** (`res_x = 128`, `res_y = 128`, `size = 20`)
-   - → **`HeightField Noise`** (set amplitude & octaves for dramatic ridges)
-   - → **`HeightField Erode`** (`iterations = 35` — carves hydraulic gullies & sediment fans)
-   - → **`HeightField Mask by Feature`** (mask gentle slopes `0°–28°` for boulder placement)
-   - Branch 1: → **`Convert HeightField`** → **`Attribute Wrangle`** (color snow peaks white, rock slopes grey, valleys moss using `@P.z` and `@N.z`) → **`Auto-Wire Shader Attributes`** → **`Null`** (`OUT_TERRAIN`, press **`R`** to display)
-   - Branch 2: from `HeightField Mask by Feature` → **`HeightField Scatter`** → **`Attribute Wrangle`** (`@pscale = fit01(noise(@P * 4.0), 0.25, 1.1);`) → connect to Input 2 of **`Copy to Points`**.
-3. Create a **`Sphere`** → **`Mountain`** → **`PolyReduce`** rock prototype and plug it into Input 1 of **`Copy to Points`**.
+   - **`Terrain`** (`res_x = 128`, `res_y = 128`, `size = 20`)
+   - → **`Terrain Noise`** (set amplitude & octaves for dramatic ridges)
+   - → **`Terrain Erode`** (`iterations = 35` — carves hydraulic gullies & sediment fans)
+   - → **`Terrain Feature Mask`** (mask gentle slopes `0°–28°` for boulder placement)
+   - Branch 1: → **`Convert Terrain`** → **`Attribute Script`** (color snow peaks white, rock slopes grey, valleys moss using `@P.z` and `@N.z`) → **`Auto-Wire Shader Attributes`** → **`Null`** (`OUT_TERRAIN`, press **`R`** to display)
+   - Branch 2: from `Terrain Feature Mask` → **`Terrain Scatter`** → **`Attribute Script`** (`@pscale = fit01(noise(@P * 4.0), 0.25, 1.1);`) → connect to Input 2 of **`Copy to Points`**.
+3. Create a **`Sphere`** → **`Noise Displace`** → **`Reduce`** rock prototype and plug it into Input 1 of **`Copy to Points`**.
 4. Select `OUT_TERRAIN` and `Copy to Points`, press **`Shift+M`** (`Merge`), and set the Display Flag (`R`) on the Merge node!
 
 #### Recipe B — Procedural VDB Kitbash + Organic Curl Displacement
@@ -445,14 +445,14 @@ You can drive **every Aether simulation** directly inside the procedural graph:
 2. Wire into **`VDB from Polygons`** (voxel size `0.03`).
 3. Add **`VDB Smooth`** (creates seamless organic fillets at all intersections) → **`Convert VDB`** (back to clean polygons).
 4. Optional: drop **`Tessera Remesh`** right after `Convert VDB` for clean production quad flow!
-5. Add **`Attribute Wrangle`**:
+5. Add **`Attribute Script`**:
    ```c
    @P += curlnoise(@P * 2.5) * chf("displace");
    ```
    Click **`Create Spare Parameters`** and scrub `displace` live.
 
 #### Recipe C — Procedural Surface Growth Driving Smoke & Sparks
-1. Start with a hero mesh via **`Object Merge`** (or **`Sphere`** / **`Torus`**).
+1. Start with a hero mesh via **`Object Import`** (or **`Sphere`** / **`Torus`**).
 2. Wire into **`Field Layer`** (select preset `FIRE_FRONT` or `BURN_AWAY`) → **`Bake Field`**.
 3. Wire into **`Attribute from Field`** (extracts animated `FRONT` and `COVERED` masks).
 4. Add **`Sim Mask Export`** so the animated burning edge mask is written to the Blender mesh attribute, AND add **`Growth Geometry`** if you want crystalline/vine geometry erupting along the front.
@@ -461,7 +461,7 @@ You can drive **every Aether simulation** directly inside the procedural graph:
 #### Recipe D — Procedural Multi-Story Building With For-Each Loops
 1. Create a **`Grid`** (`rows = 4`, `cols = 4`) → **`Scatter`** (footprints) or keep grid polygons as building plots.
 2. Wrap a **`For-Each Loop`** (`Tab → For-Each Loop`, iterating over primitives):
-   - Inside the loop: **`PolyExtrude`** with random height per iteration (`@iteration` / `Attribute Randomize`), followed by **`PolyBevel`** for clean window ledges and **`UV Project`**.
+   - Inside the loop: **`Extrude`** with random height per iteration (`@iteration` / `Attribute Randomize`), followed by **`Bevel`** for clean window ledges and **`UV Project`**.
 3. Outside the loop: wire into **`Normal`** → **`Material`** → **`Null`** (`OUT_CITY`, press **`R`**).
 4. Tweak the Grid size or Seed at the top of the graph — the entire city block regenerates non-destructively!
 
@@ -498,7 +498,7 @@ You can drive **every Aether simulation** directly inside the procedural graph:
   - `aether_smoke`: `Quality = 64` (~100+ FPS on Apple Silicon) → final at `128–192`.
   - `aether_fluids` / `aether_mpm`: `PREVIEW` quality first → final at `HIGH` / `ULTRA`.
   - `aether_clouds`: `Resolution = 48–64` → final at `128–192`.
-  - `aether_procedural`: Use lower `HeightField` resolution (`64–128`) or larger `VDB` voxel sizes while building graphs, then bump right before final render.
+  - `aether_procedural`: Use lower `Terrain` resolution (`64–128`) or larger `VDB` voxel sizes while building graphs, then bump right before final render.
 - **Keep Caches Tidy:** Use **`Aether Hub → Bake Manager`** to inspect cache disk size and purge unused test bakes.
 
 ### macOS Gatekeeper / Native Library Notes

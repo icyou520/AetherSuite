@@ -1,4 +1,4 @@
-"""POP Source: sample emission points on objects (local space, cached per frame) and build new particles."""
+"""Particle Source: sample emission points on objects (local space, cached per frame) and build new particles."""
 
 import bpy
 import numpy as np

@@ -1,4 +1,4 @@
-"""Aether Digital Assets (Subnetwork asset save/load + parameter promotion) and Node Presets."""
+"""Aether Assets (Subnetwork asset save/load + parameter promotion) and Node Presets."""
 
 import json
 import os
@@ -7,6 +7,7 @@ import re
 import bpy
 
 from . import cook as C
+from . import legacy
 from . import params as PR
 from .trees import ensure_vertical
 
@@ -175,7 +176,7 @@ def _populate_tree(tree, data):
         tree.nodes.remove(n)
     created = {}
     for nd in data.get("nodes", ()):
-        idn = nd["idname"]
+        idn = legacy.upgrade_idname(nd["idname"])
         try:
             n = tree.nodes.new(idn)
         except Exception:
@@ -216,9 +217,9 @@ def _populate_tree(tree, data):
     ensure_vertical(tree)
 
 
-# --------------------------------------------------------------------- Digital Assets
-def save_asset(subnet, name=None, category="Digital Assets", directory=None):
-    """Save a Subnetwork node as a reusable Aether Digital Asset (.json)."""
+# --------------------------------------------------------------------- Aether Assets
+def save_asset(subnet, name=None, category="Aether Assets", directory=None):
+    """Save a Subnetwork node as a reusable Aether Asset (.json)."""
     folder = directory or ASSET_DIR
     os.makedirs(folder, exist_ok=True)
     asset_name = (name or getattr(subnet, "asset_name", "") or subnet.name).strip()
@@ -240,7 +241,7 @@ def save_asset(subnet, name=None, category="Digital Assets", directory=None):
 
 
 def list_assets(directory=None):
-    """Return list of (name, filepath) for every saved Aether Digital Asset."""
+    """Return list of (name, filepath) for every saved Aether Asset."""
     folder = directory or ASSET_DIR
     if not os.path.isdir(folder):
         return []
@@ -260,11 +261,11 @@ def list_assets(directory=None):
 
 
 def load_asset(tree, filepath, location=(0.0, 0.0)):
-    """Instantiate a saved Aether Digital Asset as a Subnetwork node in `tree`."""
+    """Instantiate a saved Aether Asset as a Subnetwork node in `tree`."""
     from .trees import base_name, unique_name
     with open(filepath, "r", encoding="utf-8") as f:
         data = json.load(f)
-    n = tree.nodes.new("APR_SOP_subnet")
+    n = tree.nodes.new("APR_GEO_subnet")
     asset_name = data.get("name", os.path.splitext(os.path.basename(filepath))[0])
     n.name = unique_name(tree, base_name(asset_name) or "asset")
     if hasattr(n, "asset_name"):
@@ -346,19 +347,17 @@ def save_preset(node, preset_name, directory=None):
 
 
 def list_presets(bl_idname, directory=None):
-    folder = os.path.join(directory or PRESET_DIR, _safe(bl_idname))
-    if not os.path.isdir(folder):
-        return []
+    old = legacy.old_idname(bl_idname)
+    folders = [os.path.join(directory or PRESET_DIR, _safe(i)) for i in (bl_idname, old) if i]
     out = []
-    for fn in sorted(os.listdir(folder)):
-        if not fn.endswith(".json"):
+    for p in sorted(os.path.join(d, fn) for d in folders if os.path.isdir(d) for fn in os.listdir(d)):
+        if not p.endswith(".json"):
             continue
-        p = os.path.join(folder, fn)
         try:
             with open(p, "r", encoding="utf-8") as f:
                 data = json.load(f)
             if data.get("format") == "aether_preset_v1":
-                out.append((data.get("name", os.path.splitext(fn)[0]), p))
+                out.append((data.get("name", os.path.splitext(os.path.basename(p))[0]), p))
         except Exception:
             continue
     return out

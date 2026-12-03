@@ -25,5 +25,3 @@ remesher_config.json
 .DS_Store
 *.blend1
 *.vdb
-addons/aether_procedural/nodes/sop_houdini.py
-addons/aether_procedural/nodes/sop_houdini2.py

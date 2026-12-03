@@ -1,5 +1,5 @@
-"""Additional procedural FX SOPs: Find Shortest Path, Ends, PolyExpand2D, Remesh, UV Transform,
-Solidify (Extrude Volume), RBD Material Fracture, Path Deform, Attribute Adjust, Copy to Curves, Point Relax."""
+"""Additional procedural FX nodes: Shortest Path, Ends, Expand 2D, Remesh, UV Transform,
+Solidify (Extrude Volume), Material Fracture, Path Deform, Attribute Adjust, Copy to Curves, Point Relax."""
 
 import heapq
 import math
@@ -17,8 +17,8 @@ from .. import noise as NZ
 from .. import params as PR
 from ..geo import Geo, PackedGroup, parse_group, prim_mask_to_points, triangles
 from ..trees import APR_Node
-from .sop_extra import _bisect_cap
-from .sop_modeling import _from_bm, _quat_from_basis, _to_bm
+from .geo_extra import _bisect_cap
+from .geo_modeling import _from_bm, _quat_from_basis, _to_bm
 
 
 def _curve_frames(pts, up_hint=(0.0, 0.0, 1.0)):
@@ -112,11 +112,11 @@ def _sample_polyline(pts, u_vals, up_hint=(0.0, 0.0, 1.0)):
     return pos, t_v, b_v, n_v, float(arclen[-1])
 
 
-# --------------------------------------------------------------------- 1. Find Shortest Path
-class APR_SOP_shortestpath(APR_Node, bpy.types.Node):
+# --------------------------------------------------------------------- 1. Shortest Path
+class APR_GEO_shortestpath(APR_Node, bpy.types.Node):
     """Compute Dijkstra shortest paths along mesh edges from start points to end points (great for veins, circuits, and lightning)"""
-    bl_idname = "APR_SOP_shortestpath"
-    bl_label = "Find Shortest Path"
+    bl_idname = "APR_GEO_shortestpath"
+    bl_label = "Shortest Path"
     bl_icon = "CURVE_PATH"
     CATEGORY = "Curve"
     PARAMS = (
@@ -251,9 +251,9 @@ class APR_SOP_shortestpath(APR_Node, bpy.types.Node):
 
 
 # --------------------------------------------------------------------- 2. Ends
-class APR_SOP_ends(APR_Node, bpy.types.Node):
+class APR_GEO_ends(APR_Node, bpy.types.Node):
     """Open, close, or unroll curve and polygon endpoints cleanly"""
-    bl_idname = "APR_SOP_ends"
+    bl_idname = "APR_GEO_ends"
     bl_label = "Ends"
     bl_icon = "CURVE_BEZCURVE"
     CATEGORY = "Curve"
@@ -299,11 +299,11 @@ class APR_SOP_ends(APR_Node, bpy.types.Node):
         return Geo(np.vstack(P_list), new_prims, closed=np.array(new_closed, bool))
 
 
-# --------------------------------------------------------------------- 3. PolyExpand2D
-class APR_SOP_polyexpand2d(APR_Node, bpy.types.Node):
+# --------------------------------------------------------------------- 3. Expand 2D
+class APR_GEO_expand2d(APR_Node, bpy.types.Node):
     """Expand 2D polylines or polygons into flat ribbons, roads, architectural borders, or inset strips"""
-    bl_idname = "APR_SOP_polyexpand2d"
-    bl_label = "PolyExpand2D"
+    bl_idname = "APR_GEO_expand2d"
+    bl_label = "Expand 2D"
     bl_icon = "MOD_SOLIDIFY"
     CATEGORY = "Curve"
     PARAMS = ("offset", "sides", "miter_limit", "plane_axis")
@@ -392,9 +392,9 @@ class APR_SOP_polyexpand2d(APR_Node, bpy.types.Node):
 
 
 # --------------------------------------------------------------------- 4. Remesh (Isotropic Triangles)
-class APR_SOP_remesh(APR_Node, bpy.types.Node):
+class APR_GEO_remesh(APR_Node, bpy.types.Node):
     """Fast isotropic triangle remesher targeting uniform edge lengths (complements Tessera quad remeshing)"""
-    bl_idname = "APR_SOP_remesh"
+    bl_idname = "APR_GEO_remesh"
     bl_label = "Remesh"
     bl_icon = "MOD_REMESH"
     CATEGORY = "Polygon"
@@ -466,9 +466,9 @@ class APR_SOP_remesh(APR_Node, bpy.types.Node):
 
 
 # --------------------------------------------------------------------- 5. UV Transform / Auto UV
-class APR_SOP_uvtransform(APR_Node, bpy.types.Node):
+class APR_GEO_uvtransform(APR_Node, bpy.types.Node):
     """Transform, tile, flip, or auto-unwrap vertex UV coordinates (includes Box / Cylindrical / Spherical Auto-UV)"""
-    bl_idname = "APR_SOP_uvtransform"
+    bl_idname = "APR_GEO_uvtransform"
     bl_label = "UV Transform"
     bl_icon = "UV"
     CATEGORY = "Attribute"
@@ -556,9 +556,9 @@ class APR_SOP_uvtransform(APR_Node, bpy.types.Node):
 
 
 # --------------------------------------------------------------------- 6. Solidify (Extrude Volume)
-class APR_SOP_solidify(APR_Node, bpy.types.Node):
+class APR_GEO_solidify(APR_Node, bpy.types.Node):
     """Give surface shells solid thickness along normals with outer, inner, and rim primitive groups"""
-    bl_idname = "APR_SOP_solidify"
+    bl_idname = "APR_GEO_solidify"
     bl_label = "Solidify"
     bl_icon = "MOD_SOLIDIFY"
     CATEGORY = "Polygon"
@@ -627,11 +627,11 @@ class APR_SOP_solidify(APR_Node, bpy.types.Node):
         return out
 
 
-# --------------------------------------------------------------------- 7. RBD Material Fracture
-class APR_SOP_rbdmaterialfracture(APR_Node, bpy.types.Node):
+# --------------------------------------------------------------------- 7. Material Fracture
+class APR_GEO_materialfracture(APR_Node, bpy.types.Node):
     """Material-aware shattering for Concrete (jagged noise + chipping), Wood (long grain splinters), and Glass (radial spiderweb cracks)"""
-    bl_idname = "APR_SOP_rbdmaterialfracture"
-    bl_label = "RBD Material Fracture"
+    bl_idname = "APR_GEO_materialfracture"
+    bl_label = "Material Fracture"
     bl_icon = "MOD_EXPLODE"
     CATEGORY = "Polygon"
     INPUTS = ("Geometry to Fracture", "Custom Sites (Optional)")
@@ -791,9 +791,9 @@ class APR_SOP_rbdmaterialfracture(APR_Node, bpy.types.Node):
 
 
 # --------------------------------------------------------------------- 8. Path Deform (Deform by Curve)
-class APR_SOP_pathdeform(APR_Node, bpy.types.Node):
+class APR_GEO_pathdeform(APR_Node, bpy.types.Node):
     """Deform any mesh smoothly along a Curve input using twist-free parallel-transport frames"""
-    bl_idname = "APR_SOP_pathdeform"
+    bl_idname = "APR_GEO_pathdeform"
     bl_label = "Path Deform"
     bl_icon = "MOD_CURVE"
     CATEGORY = "Deform"
@@ -857,9 +857,9 @@ class APR_SOP_pathdeform(APR_Node, bpy.types.Node):
 
 
 # --------------------------------------------------------------------- 9. Attribute Adjust (All-in-One)
-class APR_SOP_attribadjust(APR_Node, bpy.types.Node):
+class APR_GEO_attribadjust(APR_Node, bpy.types.Node):
     """Modern all-in-one attribute editor: set Constant, Random, Noise, Bounding-Box Gradient, or Remap values on Float/Vector/Color attributes"""
-    bl_idname = "APR_SOP_attribadjust"
+    bl_idname = "APR_GEO_attribadjust"
     bl_label = "Attribute Adjust"
     bl_icon = "MOD_VERTEX_WEIGHT"
     CATEGORY = "Attribute"
@@ -1017,9 +1017,9 @@ class APR_SOP_attribadjust(APR_Node, bpy.types.Node):
 
 
 # --------------------------------------------------------------------- 10. Copy to Curves
-class APR_SOP_copytocurves(APR_Node, bpy.types.Node):
+class APR_GEO_copytocurves(APR_Node, bpy.types.Node):
     """Distribute, orient, taper, and optionally pack copies of Input 1 along curves in Input 2"""
-    bl_idname = "APR_SOP_copytocurves"
+    bl_idname = "APR_GEO_copytocurves"
     bl_label = "Copy to Curves"
     bl_icon = "MOD_ARRAY"
     CATEGORY = "Copy"
@@ -1105,9 +1105,9 @@ class APR_SOP_copytocurves(APR_Node, bpy.types.Node):
 
 
 # --------------------------------------------------------------------- 11. Point Relax
-class APR_SOP_pointrelax(APR_Node, bpy.types.Node):
+class APR_GEO_pointrelax(APR_Node, bpy.types.Node):
     """Push overlapping scattered points apart iteratively respecting `pscale`, optionally snapping back onto an Input 2 surface"""
-    bl_idname = "APR_SOP_pointrelax"
+    bl_idname = "APR_GEO_pointrelax"
     bl_label = "Point Relax"
     bl_icon = "FORCE_CHARGE"
     CATEGORY = "Point"
@@ -1197,15 +1197,15 @@ class APR_SOP_pointrelax(APR_Node, bpy.types.Node):
 
 
 CLASSES = (
-    APR_SOP_shortestpath,
-    APR_SOP_ends,
-    APR_SOP_polyexpand2d,
-    APR_SOP_remesh,
-    APR_SOP_uvtransform,
-    APR_SOP_solidify,
-    APR_SOP_rbdmaterialfracture,
-    APR_SOP_pathdeform,
-    APR_SOP_attribadjust,
-    APR_SOP_copytocurves,
-    APR_SOP_pointrelax,
+    APR_GEO_shortestpath,
+    APR_GEO_ends,
+    APR_GEO_expand2d,
+    APR_GEO_remesh,
+    APR_GEO_uvtransform,
+    APR_GEO_solidify,
+    APR_GEO_materialfracture,
+    APR_GEO_pathdeform,
+    APR_GEO_attribadjust,
+    APR_GEO_copytocurves,
+    APR_GEO_pointrelax,
 )

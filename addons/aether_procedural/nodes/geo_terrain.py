@@ -1,5 +1,5 @@
-"""HeightField / Terrain SOP suite: HeightField, HeightField Noise, HeightField Erode (Thermal + Hydraulic),
-HeightField Mask by Feature, HeightField Scatter, and Convert HeightField."""
+"""Terrain suite: Terrain, Terrain Noise, Terrain Erode (Thermal + Hydraulic),
+Terrain Feature Mask, Terrain Scatter, and Convert Terrain."""
 
 import math
 
@@ -11,12 +11,12 @@ from .. import noise as NZ
 from .. import params as PR
 from ..geo import Geo
 from ..trees import APR_Node
-from .sop_modeling import _quat_from_basis
+from .geo_modeling import _quat_from_basis
 
 
-# --------------------------------------------------------------------- HeightField helpers
+# --------------------------------------------------------------------- Terrain helpers
 def _hf_info(g):
-    """Extract (nx, ny, sx, sy, cx, cy, H2d, M2d) from a HeightField Geo, or infer from grid points."""
+    """Extract (nx, ny, sx, sy, cx, cy, H2d, M2d) from a Terrain Geo, or infer from grid points."""
     res = g.detail.get("hf_res")
     if res is not None:
         nx, ny = int(res[0]), int(res[1])
@@ -26,9 +26,9 @@ def _hf_info(g):
         if side * side == n and side >= 2:
             nx = ny = side
         else:
-            raise C.NodeError("Input is not a HeightField grid (start with a HeightField SOP)")
+            raise C.NodeError("Input is not a Terrain grid (start with a Terrain node)")
     if nx * ny != g.npoints or nx < 2 or ny < 2:
-        raise C.NodeError(f"HeightField resolution ({nx}x{ny}) does not match point count ({g.npoints})")
+        raise C.NodeError(f"Terrain resolution ({nx}x{ny}) does not match point count ({g.npoints})")
     sz = g.detail.get("hf_size")
     if sz is not None:
         sx, sy = float(sz[0]), float(sz[1])
@@ -53,7 +53,7 @@ def _hf_info(g):
 
 
 def _build_hf_geo(nx, ny, sx, sy, cx, cy, H, M=None, extra_point=None, base_geo=None):
-    """Build or update a HeightField Geo from (ny, nx) height and mask arrays."""
+    """Build or update a Terrain Geo from (ny, nx) height and mask arrays."""
     xs = np.linspace(cx - sx * 0.5, cx + sx * 0.5, nx, dtype=np.float32)
     ys = np.linspace(cy - sy * 0.5, cy + sy * 0.5, ny, dtype=np.float32)
     XX, YY = np.meshgrid(xs, ys)
@@ -113,11 +113,11 @@ def _blur2d(A, iters=1):
     return out
 
 
-# --------------------------------------------------------------------- 1. HeightField
-class APR_SOP_heightfield(APR_Node, bpy.types.Node):
-    """Create a 2D HeightField terrain grid ready for noise, erosion, masking, and scattering"""
-    bl_idname = "APR_SOP_heightfield"
-    bl_label = "HeightField"
+# --------------------------------------------------------------------- 1. Terrain
+class APR_GEO_terrain(APR_Node, bpy.types.Node):
+    """Create a 2D Terrain terrain grid ready for noise, erosion, masking, and scattering"""
+    bl_idname = "APR_GEO_terrain"
+    bl_label = "Terrain"
     bl_icon = "RNDCURVE"
     CATEGORY = "Terrain"
     INPUTS = ()
@@ -139,7 +139,7 @@ class APR_SOP_heightfield(APR_Node, bpy.types.Node):
         return _build_hf_geo(nx, ny, p["size_x"], p["size_y"], p["center"][0], p["center"][1], H, M)
 
 
-# --------------------------------------------------------------------- 2. HeightField Noise
+# --------------------------------------------------------------------- 2. Terrain Noise
 _HF_NOISE_TYPES = [
     ("PERLIN", "Perlin fBm", "Classic smooth multi-octave Perlin fractal terrain"),
     ("RIDGED", "Ridged Multifractal", "Sharp alpine mountain ridges and jagged crests"),
@@ -156,10 +156,10 @@ _HF_BLEND = [
 ]
 
 
-class APR_SOP_hf_noise(APR_Node, bpy.types.Node):
-    """Layer procedural Perlin, Ridged, Billowy, Worley, or Terraced terrain noise onto a HeightField"""
-    bl_idname = "APR_SOP_hf_noise"
-    bl_label = "HeightField Noise"
+class APR_GEO_terrain_noise(APR_Node, bpy.types.Node):
+    """Layer procedural Perlin, Ridged, Billowy, Worley, or Terraced terrain noise onto a Terrain"""
+    bl_idname = "APR_GEO_terrain_noise"
+    bl_label = "Terrain Noise"
     bl_icon = "MOD_DISPLACE"
     CATEGORY = "Terrain"
     PARAMS = (
@@ -176,7 +176,7 @@ class APR_SOP_hf_noise(APR_Node, bpy.types.Node):
     terrace_steps: PR.I("Terrace Steps", 6, min=2, max=40, desc="Number of horizontal elevation plateaus when Noise Type is Terraced")
     offset: PR.V("Offset", (0.0, 0.0, 0.0), desc="3D noise coordinate offset for sliding the terrain pattern")
     seed: PR.F("Seed", 0.0, desc="Seed offset producing a different terrain layout")
-    use_mask: PR.B("Respect Mask", True, desc="Modulate noise strength by the HeightField's `mask` attribute")
+    use_mask: PR.B("Respect Mask", True, desc="Modulate noise strength by the Terrain's `mask` attribute")
 
     def parm_visible(self, name):
         if name == "terrace_steps":
@@ -259,11 +259,11 @@ class APR_SOP_hf_noise(APR_Node, bpy.types.Node):
         return _build_hf_geo(nx, ny, sx, sy, cx, cy, H2, M, base_geo=g)
 
 
-# --------------------------------------------------------------------- 3. HeightField Erode
-class APR_SOP_hf_erode(APR_Node, bpy.types.Node):
+# --------------------------------------------------------------------- 3. Terrain Erode
+class APR_GEO_terrain_erode(APR_Node, bpy.types.Node):
     """Simulate Thermal (talus slippage) and Hydraulic (water flow & sediment) terrain erosion"""
-    bl_idname = "APR_SOP_hf_erode"
-    bl_label = "HeightField Erode"
+    bl_idname = "APR_GEO_terrain_erode"
+    bl_label = "Terrain Erode"
     bl_icon = "MOD_OCEAN"
     CATEGORY = "Terrain"
     PARAMS = (
@@ -272,7 +272,7 @@ class APR_SOP_hf_erode(APR_Node, bpy.types.Node):
         ("Thermal", ["thermal_rate", "talus_angle"]),
     )
     iterations: PR.I("Iterations", 24, min=1, max=300, smax=80, desc="Number of erosion solver iterations (more = deeper valleys and smoother talus slopes)")
-    use_mask: PR.B("Respect Mask", True, desc="Restrict erosion intensity by the HeightField's `mask` attribute")
+    use_mask: PR.B("Respect Mask", True, desc="Restrict erosion intensity by the Terrain's `mask` attribute")
     hydro_rate: PR.F("Hydraulic Strength", 0.35, min=0.0, smax=2.0, desc="Strength of rainfall water carving gullies and river channels")
     rainfall: PR.F("Rainfall", 0.04, min=0.0, smax=0.5, desc="Water volume added per cell each iteration")
     sediment_capacity: PR.F("Sediment Capacity", 2.0, min=0.1, smax=10.0, desc="Maximum soil carried per unit of water flow speed")
@@ -406,13 +406,13 @@ class APR_SOP_hf_erode(APR_Node, bpy.types.Node):
         return _build_hf_geo(nx, ny, sx, sy, cx, cy, H.astype(np.float32), M, extra_point=extra, base_geo=g)
 
 
-# --------------------------------------------------------------------- 4. HeightField Mask by Feature
+# --------------------------------------------------------------------- 4. Terrain Feature Mask
 _HF_MASK_FEAT = [
     ("SLOPE", "Slope", "Mask terrain by surface steepness in degrees"),
     ("HEIGHT", "Height", "Mask terrain by elevation band"),
     ("CURVATURE", "Peaks & Valleys", "Mask ridges (positive) or valleys (negative) via curvature"),
     ("DIRECTION", "Direction", "Mask slopes facing a given compass/sun direction"),
-    ("FLOW", "Erosion Flow", "Mask river channels and gullies from HeightField Erode's `flow` attribute"),
+    ("FLOW", "Erosion Flow", "Mask river channels and gullies from Terrain Erode's `flow` attribute"),
 ]
 _HF_COMBINE = [
     ("REPLACE", "Replace", "Replace existing mask"),
@@ -423,10 +423,10 @@ _HF_COMBINE = [
 ]
 
 
-class APR_SOP_hf_mask_feature(APR_Node, bpy.types.Node):
-    """Generate a HeightField mask from Slope, Height, Peaks/Valleys curvature, Direction, or Flow"""
-    bl_idname = "APR_SOP_hf_mask_feature"
-    bl_label = "HeightField Mask by Feature"
+class APR_GEO_terrain_mask(APR_Node, bpy.types.Node):
+    """Generate a Terrain mask from Slope, Height, Peaks/Valleys curvature, Direction, or Flow"""
+    bl_idname = "APR_GEO_terrain_mask"
+    bl_label = "Terrain Feature Mask"
     bl_icon = "MOD_MASK"
     CATEGORY = "Terrain"
     PARAMS = (
@@ -497,11 +497,11 @@ class APR_SOP_hf_mask_feature(APR_Node, bpy.types.Node):
         return _build_hf_geo(nx, ny, sx, sy, cx, cy, H, M, base_geo=g)
 
 
-# --------------------------------------------------------------------- 5. HeightField Scatter
-class APR_SOP_hf_scatter(APR_Node, bpy.types.Node):
-    """Scatter oriented points across a HeightField weighted by mask, slope, and height with minimum spacing"""
-    bl_idname = "APR_SOP_hf_scatter"
-    bl_label = "HeightField Scatter"
+# --------------------------------------------------------------------- 5. Terrain Scatter
+class APR_GEO_terrain_scatter(APR_Node, bpy.types.Node):
+    """Scatter oriented points across a Terrain weighted by mask, slope, and height with minimum spacing"""
+    bl_idname = "APR_GEO_terrain_scatter"
+    bl_label = "Terrain Scatter"
     bl_icon = "OUTLINER_OB_POINTCLOUD"
     CATEGORY = "Terrain"
     PARAMS = (
@@ -510,7 +510,7 @@ class APR_SOP_hf_scatter(APR_Node, bpy.types.Node):
     )
     count: PR.I("Target Count", 300, min=1, max=100000, smax=5000, desc="Maximum number of points scattered across the terrain")
     min_spacing: PR.F("Min Spacing", 0.35, min=0.0, smax=20.0, desc="Minimum horizontal distance between scattered points (Poisson-disk rejection)")
-    use_mask: PR.B("Weight by Mask", True, desc="Use the HeightField `mask` attribute as placement probability")
+    use_mask: PR.B("Weight by Mask", True, desc="Use the Terrain `mask` attribute as placement probability")
     seed: PR.I("Seed", 42, min=0, desc="Random seed controlling point placement and scales")
     max_slope: PR.F("Max Slope (deg)", 45.0, min=0.0, max=90.0, desc="Skip terrain cells steeper than this slope angle")
     align_normal: PR.F("Align to Normal", 0.35, min=0.0, max=1.0, desc="Blend point up-axis between world +Z (0) and terrain surface normal (1)")
@@ -619,11 +619,11 @@ class APR_SOP_hf_scatter(APR_Node, bpy.types.Node):
         return out
 
 
-# --------------------------------------------------------------------- 6. Convert HeightField
-class APR_SOP_hf_convert(APR_Node, bpy.types.Node):
-    """Convert a HeightField into a clean polygon terrain mesh with UVs, normals, optional solid base skirt, and color preview"""
-    bl_idname = "APR_SOP_hf_convert"
-    bl_label = "Convert HeightField"
+# --------------------------------------------------------------------- 6. Convert Terrain
+class APR_GEO_terrain_convert(APR_Node, bpy.types.Node):
+    """Convert a Terrain into a clean polygon terrain mesh with UVs, normals, optional solid base skirt, and color preview"""
+    bl_idname = "APR_GEO_terrain_convert"
+    bl_label = "Convert Terrain"
     bl_icon = "MESH_GRID"
     CATEGORY = "Terrain"
     PARAMS = (
@@ -733,10 +733,10 @@ class APR_SOP_hf_convert(APR_Node, bpy.types.Node):
 
 
 CLASSES = (
-    APR_SOP_heightfield,
-    APR_SOP_hf_noise,
-    APR_SOP_hf_erode,
-    APR_SOP_hf_mask_feature,
-    APR_SOP_hf_scatter,
-    APR_SOP_hf_convert,
+    APR_GEO_terrain,
+    APR_GEO_terrain_noise,
+    APR_GEO_terrain_erode,
+    APR_GEO_terrain_mask,
+    APR_GEO_terrain_scatter,
+    APR_GEO_terrain_convert,
 )

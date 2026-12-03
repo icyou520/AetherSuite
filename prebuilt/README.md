@@ -21,4 +21,4 @@ Compiled Apple Silicon (`macos-arm64`) binaries and precompiled Metal shaders ar
 | `aether_cloth` | `addons/aether_cloth/cloth.c` | `aether_cloth/bin/cloth_<sha1>.dylib` |
 | `aether_weaver` | `addons/aether_weaver/weaver.c` | `aether_weaver/bin/weaver_<sha1>.dylib` |
 | `aether_softbody` | `addons/aether_softbody/xpbd.c` | `aether_softbody/bin/xpbd_<sha1>.dylib` |
-| `aether_particles` | `addons/aether_particles/pops.c` | `aether_particles/bin/pops_<sha1>.dylib` |
+| `aether_particles` | `addons/aether_particles/particle_ops.c` | `aether_particles/bin/particle_ops_<sha1>.dylib` |

@@ -1,5 +1,5 @@
-"""Attribute and group SOPs: Attribute Create / Promote / Randomize / Delete, Color, Group Create / Expression,
-Blast, Delete, Connectivity, Material."""
+"""Attribute and group nodes: Attribute Create / Promote / Randomize / Delete, Color, Group Create / Expression,
+Remove Group, Delete, Connectivity, Material."""
 
 import fnmatch
 import math
@@ -101,9 +101,9 @@ def _store(arr, like):
     return arr.astype(np.float32)
 
 
-class APR_SOP_attribpromote(APR_Node, bpy.types.Node):
+class APR_GEO_attribpromote(APR_Node, bpy.types.Node):
     """Move an attribute between points, vertices, primitives and detail"""
-    bl_idname = "APR_SOP_attribpromote"
+    bl_idname = "APR_GEO_attribpromote"
     bl_label = "Attribute Promote"
     bl_icon = "SORT_ASC"
     CATEGORY = "Attribute"
@@ -134,9 +134,9 @@ class APR_SOP_attribpromote(APR_Node, bpy.types.Node):
         return g
 
 
-class APR_SOP_attribcreate(APR_Node, bpy.types.Node):
+class APR_GEO_attribcreate(APR_Node, bpy.types.Node):
     """Create or set an attribute with a constant value"""
-    bl_idname = "APR_SOP_attribcreate"
+    bl_idname = "APR_GEO_attribcreate"
     bl_label = "Attribute Create"
     bl_icon = "ADD"
     CATEGORY = "Attribute"
@@ -192,9 +192,9 @@ class APR_SOP_attribcreate(APR_Node, bpy.types.Node):
         return g
 
 
-class APR_SOP_attribrandomize(APR_Node, bpy.types.Node):
+class APR_GEO_attribrandomize(APR_Node, bpy.types.Node):
     """Random values for an attribute (stable per element number and seed)"""
-    bl_idname = "APR_SOP_attribrandomize"
+    bl_idname = "APR_GEO_attribrandomize"
     bl_label = "Attribute Randomize"
     bl_icon = "RNDCURVE"
     CATEGORY = "Attribute"
@@ -245,9 +245,9 @@ class APR_SOP_attribrandomize(APR_Node, bpy.types.Node):
         return g
 
 
-class APR_SOP_attribdelete(APR_Node, bpy.types.Node):
+class APR_GEO_attribdelete(APR_Node, bpy.types.Node):
     """Delete attributes by name pattern (* wildcards, ^ to keep)"""
-    bl_idname = "APR_SOP_attribdelete"
+    bl_idname = "APR_GEO_attribdelete"
     bl_label = "Attribute Delete"
     bl_icon = "X"
     CATEGORY = "Attribute"
@@ -274,9 +274,9 @@ class APR_SOP_attribdelete(APR_Node, bpy.types.Node):
         return g
 
 
-class APR_SOP_color(APR_Node, bpy.types.Node):
+class APR_GEO_color(APR_Node, bpy.types.Node):
     """Set the Cd color attribute: constant, random, random by attribute or a two-color ramp"""
-    bl_idname = "APR_SOP_color"
+    bl_idname = "APR_GEO_color"
     bl_label = "Color"
     bl_icon = "COLOR"
     CATEGORY = "Attribute"
@@ -369,9 +369,9 @@ class APR_SOP_color(APR_Node, bpy.types.Node):
 
 
 # --------------------------------------------------------------------- groups
-class APR_SOP_groupcreate(APR_Node, bpy.types.Node):
+class APR_GEO_groupcreate(APR_Node, bpy.types.Node):
     """Create a point or primitive group from a pattern, a bounding box and/or normal direction"""
-    bl_idname = "APR_SOP_groupcreate"
+    bl_idname = "APR_GEO_groupcreate"
     bl_label = "Group Create"
     bl_icon = "GROUP_VERTEX"
     CATEGORY = "Group"
@@ -421,9 +421,9 @@ class APR_SOP_groupcreate(APR_Node, bpy.types.Node):
         return g
 
 
-class APR_SOP_groupexpression(APR_Node, bpy.types.Node):
+class APR_GEO_groupexpression(APR_Node, bpy.types.Node):
     """Group elements with an Aether Script expression, e.g. @P.z > 0.5 && @Cd.r < 0.2"""
-    bl_idname = "APR_SOP_groupexpression"
+    bl_idname = "APR_GEO_groupexpression"
     bl_label = "Group Expression"
     bl_icon = "SCRIPTPLUGINS"
     CATEGORY = "Group"
@@ -465,10 +465,10 @@ def delete_elements(g, mask, cls, keep_points=False):
     return out
 
 
-class APR_SOP_blast(APR_Node, bpy.types.Node):
+class APR_GEO_removegroup(APR_Node, bpy.types.Node):
     """Delete a group (or everything else)"""
-    bl_idname = "APR_SOP_blast"
-    bl_label = "Blast"
+    bl_idname = "APR_GEO_removegroup"
+    bl_label = "Remove Group"
     bl_icon = "TRASH"
     CATEGORY = "Group"
     PARAMS = ("group", "elem", "negate", "keep_points")
@@ -487,9 +487,9 @@ class APR_SOP_blast(APR_Node, bpy.types.Node):
         return delete_elements(g, m, p["elem"], p["keep_points"])
 
 
-class APR_SOP_delete(APR_Node, bpy.types.Node):
+class APR_GEO_delete(APR_Node, bpy.types.Node):
     """Delete by pattern, number range, bounding box or normal direction"""
-    bl_idname = "APR_SOP_delete"
+    bl_idname = "APR_GEO_delete"
     bl_label = "Delete"
     bl_icon = "X"
     CATEGORY = "Group"
@@ -550,9 +550,9 @@ class APR_SOP_delete(APR_Node, bpy.types.Node):
         return delete_elements(g, m & base, c, p["keep_points"])
 
 
-class APR_SOP_connectivity(APR_Node, bpy.types.Node):
+class APR_GEO_connectivity(APR_Node, bpy.types.Node):
     """Number connected pieces with an integer attribute (class)"""
-    bl_idname = "APR_SOP_connectivity"
+    bl_idname = "APR_GEO_connectivity"
     bl_label = "Connectivity"
     bl_icon = "LINKED"
     CATEGORY = "Attribute"
@@ -571,9 +571,9 @@ class APR_SOP_connectivity(APR_Node, bpy.types.Node):
         return g
 
 
-class APR_SOP_material(APR_Node, bpy.types.Node):
+class APR_GEO_material(APR_Node, bpy.types.Node):
     """Assign Blender materials to primitive groups"""
-    bl_idname = "APR_SOP_material"
+    bl_idname = "APR_GEO_material"
     bl_label = "Material"
     bl_icon = "MATERIAL"
     CATEGORY = "Attribute"
@@ -618,9 +618,9 @@ def _ramp_kind_update(self, context):
     PR.touch(self, context)
 
 
-class APR_SOP_attribramp(APR_Node, bpy.types.Node):
+class APR_GEO_attribramp(APR_Node, bpy.types.Node):
     """Remap a point/primitive attribute (or bounding box / index) through a float or color ramp"""
-    bl_idname = "APR_SOP_attribramp"
+    bl_idname = "APR_GEO_attribramp"
     bl_label = "Attribute Ramp"
     bl_icon = "IPO_BEZIER"
     CATEGORY = "Attribute"
@@ -696,6 +696,6 @@ class APR_SOP_attribramp(APR_Node, bpy.types.Node):
         return g
 
 
-CLASSES = (APR_SOP_attribcreate, APR_SOP_attribpromote, APR_SOP_attribrandomize, APR_SOP_attribdelete,
-           APR_SOP_attribramp, APR_SOP_color, APR_SOP_groupcreate, APR_SOP_groupexpression, APR_SOP_blast,
-           APR_SOP_delete, APR_SOP_connectivity, APR_SOP_material)
+CLASSES = (APR_GEO_attribcreate, APR_GEO_attribpromote, APR_GEO_attribrandomize, APR_GEO_attribdelete,
+           APR_GEO_attribramp, APR_GEO_color, APR_GEO_groupcreate, APR_GEO_groupexpression, APR_GEO_removegroup,
+           APR_GEO_delete, APR_GEO_connectivity, APR_GEO_material)

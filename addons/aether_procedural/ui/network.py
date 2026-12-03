@@ -80,27 +80,27 @@ class APR_MT_tab(bpy.types.Menu):
 
     def draw(self, context):
         sp = util.apr_editor(context)
-        ctx = sp.edit_tree.apr_context if sp else "SOP"
+        ctx = sp.edit_tree.apr_context if sp else "GEO"
         cats = nodes.by_context(ctx)
         layout = self.layout
         layout.operator_context = "INVOKE_DEFAULT"
         order = ["Object", "Objects", "Forces", "Solvers", "Aether Solvers", "Blender Solvers",
                  "Generate", "Terrain", "Modify", "Polygon", "Curve", "Deform", "Volume",
                  "Attribute", "Group", "Point", "Copy", "Utility",
-                 "Import", "Blender", "Dynamics", "Fields", "Aether", "Code", "Digital Assets", "Misc"]
+                 "Import", "Blender", "Dynamics", "Fields", "Aether", "Code", "Aether Assets", "Misc"]
         sections = []
         for cat in sorted(cats, key=lambda c: order.index(c) if c in order else 99):
             sections.append((cat, [("NODE", c) for c in cats[cat]]))
-        if ctx == "SOP":
+        if ctx == "GEO":
             from .. import assets
             saved_assets = assets.list_assets()
             if saved_assets:
-                sections.append(("Digital Assets", [("ASSET", h) for h in saved_assets]))
-        if ctx == "OBJ":
-            sections.append(("Primitives", [("OBJ", c) for c in starter_sops()]))
+                sections.append(("Aether Assets", [("ASSET", h) for h in saved_assets]))
+        if ctx == "SCENE":
+            sections.append(("Primitives", [("SCENE", c) for c in starter_nodes()]))
             sections.append(("From Blender", [
-                ("OBJ_RAW", ("Selected Objects", "OBJECT_DATA", "APR_SOP_objectmerge")),
-                ("OBJ_RAW", ("File", "FILE_3D", "APR_SOP_file")),
+                ("OBJ_RAW", ("Selected Objects", "OBJECT_DATA", "APR_GEO_objectimport")),
+                ("OBJ_RAW", ("File", "FILE_3D", "APR_GEO_file")),
             ]))
 
         # Pack vertically into balanced columns (max 4 wide) so all categories stay visible on screen
@@ -119,18 +119,18 @@ class APR_MT_tab(bpy.types.Menu):
                     elif kind == "ASSET":
                         aname, apath = payload
                         col.operator("aether_procedural.add_asset", text=aname, icon="ASSET_MANAGER").filepath = apath
-                    elif kind == "OBJ":
+                    elif kind == "SCENE":
                         op = col.operator("aether_procedural.add_object", text=payload.bl_label,
                                           icon=getattr(payload, "bl_icon", "NODE"))
-                        op.sop = payload.bl_idname
+                        op.node_type = payload.bl_idname
                     else:
                         lbl, ico, sid = payload
-                        col.operator("aether_procedural.add_object", text=lbl, icon=ico).sop = sid
+                        col.operator("aether_procedural.add_object", text=lbl, icon=ico).node_type = sid
 
 
-def starter_sops():
-    """Generator SOPs (no inputs): at OBJ level each becomes '<name>_object' with that SOP inside."""
-    return [c for c in nodes.by_context("SOP").get("Generate", []) if not c.INPUTS]
+def starter_nodes():
+    """Generator nodes (no inputs): at scene level each becomes '<name>_object' with that node inside."""
+    return [c for c in nodes.by_context("GEO").get("Generate", []) if not c.INPUTS]
 
 
 def node_class(idname):
@@ -144,26 +144,26 @@ def rename_node(n, name):
         n.child.name = n.child.apr_path = child_path(n.id_data, n.name)
 
 
-def add_object(tree, sop_type, picks=(), location=(0.0, 0.0)):
-    """One Geometry node per picked Blender object (Object Merge inside), or one '<sop>_object' node."""
+def add_object(tree, geo_type, picks=(), location=(0.0, 0.0)):
+    """One Geometry node per picked Blender object (Object Import inside), or one '<node>_object' node."""
     from ..trees import base_name, unique_name
-    label = node_class(sop_type).bl_label
+    label = node_class(geo_type).bl_label
     made = []
     for k, src in enumerate(list(picks) or [None]):
-        geo = tree.nodes.new("APR_OBJ_geo")
+        geo = tree.nodes.new("APR_SCN_geo")
         base = base_name(src.name) if src is not None else base_name(label) + "_object"
         rename_node(geo, unique_name(tree, base or "geo"))
         geo.location = (location[0], location[1] - k * 90)
-        sop = geo.child.nodes.new(sop_type)
-        sop.location = (0, 0)
+        inner = geo.child.nodes.new(geo_type)
+        inner.location = (0, 0)
         if src is not None:
-            sop.object = src
-            sop.transform = "WORLD"
+            inner.object = src
+            inner.transform = "WORLD"
             try:
                 src.hide_set(True)
             except RuntimeError:
                 pass
-        sop.flag_display = sop.flag_render = True
+        inner.flag_display = inner.flag_render = True
         made.append(geo)
     return made
 
@@ -189,26 +189,26 @@ def node_help_text(cls):
 
 
 class APR_OT_add_object(bpy.types.Operator):
-    """Add a Geometry object with this SOP already inside (object-level starter tools)"""
+    """Add a Geometry object with this node already inside (object-level starter tools)"""
     bl_idname = "aether_procedural.add_object"
     bl_label = "Add Object"
     bl_options = {"REGISTER", "UNDO"}
-    sop: StringProperty(description="SOP node type to place inside the new Geometry object")
+    node_type: StringProperty(description="geometry node type to place inside the new Geometry object")
 
     @classmethod
     def description(cls, context, properties):
-        if properties.sop == "APR_SOP_objectmerge":
-            return "Wrap the currently selected 3D Viewport object(s) in Geometry nodes (live-linked via Object Merge; originals are hidden, not deleted)"
-        c = node_class(properties.sop)
+        if properties.node_type == "APR_GEO_objectimport":
+            return "Wrap the currently selected 3D Viewport object(s) in Geometry nodes (live-linked via Object Import; originals are hidden, not deleted)"
+        c = node_class(properties.node_type)
         if c is None:
             return cls.__doc__
         doc = " ".join((c.__doc__ or "").split())
-        return f"Create a /obj Geometry container with a {c.bl_label} SOP inside.\n{doc}"
+        return f"Create a /scene Geometry container with a {c.bl_label} node inside.\n{doc}"
 
     @classmethod
     def poll(cls, context):
         sp = util.apr_editor(context)
-        return sp is not None and sp.edit_tree.apr_context == "OBJ"
+        return sp is not None and sp.edit_tree.apr_context == "SCENE"
 
     def invoke(self, context, event):
         sp = util.apr_editor(context)
@@ -219,11 +219,11 @@ class APR_OT_add_object(bpy.types.Operator):
     def execute(self, context):
         sp = util.apr_editor(context)
         tree = sp.edit_tree
-        if node_class(self.sop) is None:
-            self.report({"ERROR"}, f"Unknown SOP {self.sop}")
+        if node_class(self.node_type) is None:
+            self.report({"ERROR"}, f"Unknown node type {self.node_type}")
             return {"CANCELLED"}
         picks = []
-        if self.sop == "APR_SOP_objectmerge":
+        if self.node_type == "APR_GEO_objectimport":
             picks = [o for o in context.selected_objects
                      if o.type in ("MESH", "CURVE", "SURFACE", "META", "FONT", "CURVES", "POINTCLOUD")
                      and not o.get("apr_managed") and not o.get("apr_carrier")]
@@ -234,7 +234,7 @@ class APR_OT_add_object(bpy.types.Operator):
                 return {"CANCELLED"}
         for o in tree.nodes:
             o.select = False
-        made = add_object(tree, self.sop, picks, tuple(sp.cursor_location))
+        made = add_object(tree, self.node_type, picks, tuple(sp.cursor_location))
         tree.nodes.active = made[-1]
         made[-1].select = True
         if picks:
@@ -758,7 +758,7 @@ class APR_OT_flag(bpy.types.Operator):
 
 def _toggle(n, flag):
     v = not getattr(n, flag)
-    if flag == "flag_display" and "OBJ" not in n.CONTEXTS:
+    if flag == "flag_display" and "SCENE" not in n.CONTEXTS:
         follow = n.id_data and any(getattr(o, "flag_render", False) and getattr(o, "flag_display", False)
                                    for o in n.id_data.nodes)
         n.flag_display = True
@@ -1011,7 +1011,7 @@ class APR_OT_delete_reconnect(bpy.types.Operator):
                     if cook.link_ok(l) and l.to_node not in sel:
                         if up_sock.bl_idname == l.to_socket.bl_idname:
                             tree.links.new(up_sock, l.to_socket)
-            if up_sock is not None and getattr(n, "flag_display", False) and "OBJ" not in getattr(n, "CONTEXTS", ()):
+            if up_sock is not None and getattr(n, "flag_display", False) and "SCENE" not in getattr(n, "CONTEXTS", ()):
                 up_node = up_sock.node
                 if hasattr(up_node, "flag_display"):
                     up_node.flag_display = True
@@ -1031,7 +1031,7 @@ class APR_OT_quick_merge(bpy.types.Operator):
     @classmethod
     def poll(cls, context):
         sp = util.apr_editor(context)
-        return sp is not None and sp.edit_tree.apr_context in ("SOP", "DOP")
+        return sp is not None and sp.edit_tree.apr_context in ("GEO", "DYN")
 
     def execute(self, context):
         tree = util.apr_editor(context).edit_tree
@@ -1040,7 +1040,7 @@ class APR_OT_quick_merge(bpy.types.Operator):
             self.report({"INFO"}, "Select 2 or more nodes to merge")
             return {"CANCELLED"}
         sel.sort(key=lambda n: n.location.x)
-        mtype = "APR_DOP_merge" if tree.apr_context == "DOP" else "APR_SOP_merge"
+        mtype = "APR_DYN_merge" if tree.apr_context == "DYN" else "APR_GEO_merge"
         m = tree.nodes.new(mtype)
         m.location = (sum(n.location.x for n in sel) / len(sel), min(n.location.y for n in sel) - SPACING_Y)
         for n in sel:
@@ -1050,7 +1050,7 @@ class APR_OT_quick_merge(bpy.types.Operator):
             o.select = False
         m.select = True
         tree.nodes.active = m
-        if tree.apr_context == "SOP":
+        if tree.apr_context == "GEO":
             m.flag_display = m.flag_render = True
         cook.schedule(tree)
         return {"FINISHED"}
@@ -1065,12 +1065,12 @@ class APR_OT_quick_null(bpy.types.Operator):
     @classmethod
     def poll(cls, context):
         sp = util.apr_editor(context)
-        return sp is not None and sp.edit_tree.apr_context == "SOP"
+        return sp is not None and sp.edit_tree.apr_context == "GEO"
 
     def execute(self, context):
         tree = util.apr_editor(context).edit_tree
         prev = tree.nodes.active
-        n = tree.nodes.new("APR_SOP_null")
+        n = tree.nodes.new("APR_GEO_null")
         base = "OUT"
         if base not in {o.name for o in tree.nodes if o != n}:
             n.name = base
@@ -1501,7 +1501,7 @@ def _all_nodes_enum(self, context):
 
 
 def _navigate_to_tree(sp, target_tree):
-    """Walk up parent_node chain from target_tree to /obj and set sp.path cleanly."""
+    """Walk up parent_node chain from target_tree to /scene and set sp.path cleanly."""
     chain = []
     cur = target_tree
     for _ in range(12):

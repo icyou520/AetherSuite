@@ -1,4 +1,4 @@
-"""Network operators: create the /obj network, dive in / go up, expressions, recook."""
+"""Network operators: create the /scene network, dive in / go up, expressions, recook."""
 
 import bpy
 from bpy.props import StringProperty
@@ -8,11 +8,13 @@ from ..trees import TREE
 
 
 def obj_network(create=True):
-    t = bpy.data.node_groups.get("/obj")
+    t = bpy.data.node_groups.get("/scene")
     if t is None and create:
-        t = bpy.data.node_groups.new("/obj", TREE)
-        t.apr_context = "OBJ"
-        t.apr_path = "/obj"
+        t = bpy.data.node_groups.new("/scene", TREE)
+        t.apr_context = "SCENE"
+        t.apr_path = "/scene"
+    if t is not None and not t.use_fake_user:
+        t.use_fake_user = True
     return t
 
 
@@ -116,9 +118,9 @@ class APR_OT_recook(bpy.types.Operator):
 
 
 class APR_OT_open_network(bpy.types.Operator):
-    """Show the /obj network in this node editor"""
+    """Show the /scene network in this node editor"""
     bl_idname = "aether_procedural.open_network"
-    bl_label = "Open /obj Network"
+    bl_label = "Open Scene Network"
 
     def execute(self, context):
         t = obj_network()
@@ -243,17 +245,17 @@ class APR_OT_pick_group(bpy.types.Operator):
             return {"CANCELLED"}
         ob = context.active_object
         if ob is None or ob.type != "MESH":
-            # Fall back to enclosing OBJ node's output mesh
+            # Fall back to enclosing scene node's output mesh
             p = cook.parent_node(t)
-            while p is not None and p.bl_idname != "APR_OBJ_geo":
+            while p is not None and p.bl_idname != "APR_SCN_geo":
                 p = cook.parent_node(p.id_data)
             ob = getattr(p, "out_object", None) if p is not None else None
         if ob is None or ob.type != "MESH":
             self.report({"WARNING"}, "Select a mesh in the 3D Viewport first")
             return {"CANCELLED"}
         elem = getattr(n, "elem", getattr(n, "run_over", "point"))
-        if self.param.startswith("group") and n.bl_idname in ("APR_SOP_polyextrude", "APR_SOP_polybevel",
-                                                              "APR_SOP_material", "APR_SOP_subdivide"):
+        if self.param.startswith("group") and n.bl_idname in ("APR_GEO_extrude", "APR_GEO_bevel",
+                                                              "APR_GEO_material", "APR_GEO_subdivide"):
             elem = "prim"
         if ob.mode == "EDIT":
             import bmesh

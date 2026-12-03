@@ -1,4 +1,4 @@
-"""Core SOPs: Null, Merge, Switch, Output, Transform, Copy to Points, Scatter, Object Merge."""
+"""Core nodes: Null, Merge, Switch, Output, Transform, Copy to Points, Scatter, Object Import."""
 
 import bpy
 import numpy as np
@@ -17,17 +17,17 @@ def group_points(g, pattern, gtype):
     return parse_group(g, pattern, "point")
 
 
-class APR_SOP_null(APR_Node, bpy.types.Node):
+class APR_GEO_null(APR_Node, bpy.types.Node):
     """Pass-through marker (good place for the display flag or an object merge target)"""
-    bl_idname = "APR_SOP_null"
+    bl_idname = "APR_GEO_null"
     bl_label = "Null"
     bl_icon = "DOT"
     CATEGORY = "Utility"
 
 
-class APR_SOP_dot(APR_Node, bpy.types.Node):
+class APR_GEO_dot(APR_Node, bpy.types.Node):
     """Compact wire-routing dot for clean vertical network wiring"""
-    bl_idname = "APR_SOP_dot"
+    bl_idname = "APR_GEO_dot"
     bl_label = "Dot"
     bl_icon = "RADIOBUT_ON"
     CATEGORY = "Utility"
@@ -41,9 +41,9 @@ class APR_SOP_dot(APR_Node, bpy.types.Node):
         pass
 
 
-class APR_SOP_merge(APR_Node, bpy.types.Node):
+class APR_GEO_merge(APR_Node, bpy.types.Node):
     """Merge any number of inputs into one geometry"""
-    bl_idname = "APR_SOP_merge"
+    bl_idname = "APR_GEO_merge"
     bl_label = "Merge"
     bl_icon = "AUTOMERGE_ON"
     CATEGORY = "Utility"
@@ -54,9 +54,9 @@ class APR_SOP_merge(APR_Node, bpy.types.Node):
         return Geo.merge(list(reversed(ins.all(0))))
 
 
-class APR_SOP_switch(APR_Node, bpy.types.Node):
+class APR_GEO_switch(APR_Node, bpy.types.Node):
     """Pick one of many inputs by index"""
-    bl_idname = "APR_SOP_switch"
+    bl_idname = "APR_GEO_switch"
     bl_label = "Switch"
     bl_icon = "ARROW_LEFTRIGHT"
     CATEGORY = "Utility"
@@ -72,9 +72,9 @@ class APR_SOP_switch(APR_Node, bpy.types.Node):
         return lst[min(p["input"], len(lst) - 1)]
 
 
-class APR_SOP_output(APR_Node, bpy.types.Node):
+class APR_GEO_output(APR_Node, bpy.types.Node):
     """Explicit network output (used by subnets and For-Each blocks)"""
-    bl_idname = "APR_SOP_output"
+    bl_idname = "APR_GEO_output"
     bl_label = "Output"
     bl_icon = "EXPORT"
     CATEGORY = "Utility"
@@ -82,9 +82,9 @@ class APR_SOP_output(APR_Node, bpy.types.Node):
     output_index: PR.I("Output Index", 0, min=0, max=3, desc="Output slot index exported by this Subnetwork or For-Each block")
 
 
-class APR_SOP_transform(APR_Node, bpy.types.Node):
+class APR_GEO_transform(APR_Node, bpy.types.Node):
     """Translate, rotate, scale geometry (optionally a group)"""
-    bl_idname = "APR_SOP_transform"
+    bl_idname = "APR_GEO_transform"
     bl_label = "Transform"
     bl_icon = "ORIENTATION_GLOBAL"
     CATEGORY = "Modify"
@@ -117,9 +117,9 @@ class APR_SOP_transform(APR_Node, bpy.types.Node):
         return g.transform(M, mask)
 
 
-class APR_SOP_copytopoints(APR_Node, bpy.types.Node):
+class APR_GEO_copytopoints(APR_Node, bpy.types.Node):
     """Copy input 1 onto every point of input 2 (uses N, up, orient, pscale, scale and copies point attributes)"""
-    bl_idname = "APR_SOP_copytopoints"
+    bl_idname = "APR_GEO_copytopoints"
     bl_label = "Copy to Points"
     bl_icon = "PARTICLE_POINT"
     CATEGORY = "Modify"
@@ -202,9 +202,9 @@ class APR_SOP_copytopoints(APR_Node, bpy.types.Node):
         return out
 
 
-class APR_SOP_pack(APR_Node, bpy.types.Node):
+class APR_GEO_pack(APR_Node, bpy.types.Node):
     """Pack geometry into lightweight packed primitive(s) (whole or split by 'name' attribute)"""
-    bl_idname = "APR_SOP_pack"
+    bl_idname = "APR_GEO_pack"
     bl_label = "Pack"
     bl_icon = "PACKAGE"
     CATEGORY = "Utility"
@@ -238,9 +238,9 @@ class APR_SOP_pack(APR_Node, bpy.types.Node):
         return out
 
 
-class APR_SOP_unpack(APR_Node, bpy.types.Node):
+class APR_GEO_unpack(APR_Node, bpy.types.Node):
     """Unpack packed geometry instances back into full polygon/point geometry"""
-    bl_idname = "APR_SOP_unpack"
+    bl_idname = "APR_GEO_unpack"
     bl_label = "Unpack"
     bl_icon = "UGLYPACKAGE"
     CATEGORY = "Utility"
@@ -249,9 +249,9 @@ class APR_SOP_unpack(APR_Node, bpy.types.Node):
         return ins.first().unpack()
 
 
-class APR_SOP_scatter(APR_Node, bpy.types.Node):
+class APR_GEO_scatter(APR_Node, bpy.types.Node):
     """Scatter points on surfaces (area weighted), interpolating point attributes"""
-    bl_idname = "APR_SOP_scatter"
+    bl_idname = "APR_GEO_scatter"
     bl_label = "Scatter"
     bl_icon = "STICKY_UVS_DISABLE"
     CATEGORY = "Generate"
@@ -356,15 +356,15 @@ def _animated(ob):
                           "MESH_SEQUENCE_CACHE", "EXPLODE", "WAVE", "PARTICLE_SYSTEM") for m in ob.modifiers)
 
 
-class APR_SOP_objectmerge(APR_Node, bpy.types.Node):
+class APR_GEO_objectimport(APR_Node, bpy.types.Node):
     """Bring any scene object (evaluated: modifiers, curves, text, Geometry Nodes) into this network"""
-    bl_idname = "APR_SOP_objectmerge"
-    bl_label = "Object Merge"
+    bl_idname = "APR_GEO_objectimport"
+    bl_label = "Object Import"
     bl_icon = "IMPORT"
     CATEGORY = "Import"
     INPUTS = ()
     PARAMS = ("object", "collection", "transform")
-    object: PR.O("Object", poll=lambda self, ob: not ob.get("apr_managed") and not ob.get("apr_carrier"), desc="Single Blender scene object to import into this SOP network")
+    object: PR.O("Object", poll=lambda self, ob: not ob.get("apr_managed") and not ob.get("apr_carrier"), desc="Single Blender scene object to import into this geometry network")
     collection: PR.COL("Collection", desc="Merge every object in a collection")
     transform: PR.E("Transform", [("WORLD", "Into This Object", "World-space positions"),
                                   ("LOCAL", "None", "Object's local coordinates")], desc="Import object vertices in world space or local object space")
@@ -398,5 +398,5 @@ class APR_SOP_objectmerge(APR_Node, bpy.types.Node):
         return Geo.merge(geos)
 
 
-CLASSES = (APR_SOP_null, APR_SOP_dot, APR_SOP_merge, APR_SOP_switch, APR_SOP_output, APR_SOP_transform, APR_SOP_copytopoints,
-           APR_SOP_pack, APR_SOP_unpack, APR_SOP_scatter, APR_SOP_objectmerge)
+CLASSES = (APR_GEO_null, APR_GEO_dot, APR_GEO_merge, APR_GEO_switch, APR_GEO_output, APR_GEO_transform, APR_GEO_copytopoints,
+           APR_GEO_pack, APR_GEO_unpack, APR_GEO_scatter, APR_GEO_objectimport)

@@ -1,4 +1,4 @@
-"""Ready-made POP setups (metres, seconds)."""
+"""Ready-made particle setups (metres, seconds)."""
 
 import math
 

@@ -4,7 +4,7 @@ bl_info = {
     "version": (1, 0, 0),
     "blender": (5, 0, 0),
     "location": "View3D > Sidebar > Aether",
-    "description": "POP-style particles: sources, force stack, curl noise, vortex, flocking, collisions, "
+    "description": "Particle system: sources, force stack, curl noise, vortex, flocking, collisions, "
                    "replicate on death/impact, streaks, cards and instances (C kernel)",
     "category": "Physics",
 }

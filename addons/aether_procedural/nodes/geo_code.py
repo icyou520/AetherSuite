@@ -1,4 +1,4 @@
-"""Attribute Wrangle (Aether Script snippets compiled to numpy, or plain Python) and its helper operators."""
+"""Attribute Script (Aether Script snippets compiled to numpy, or plain Python) and its helper operators."""
 
 import hashlib
 
@@ -26,19 +26,19 @@ def code_of(node):
     return node.snippet
 
 
-class APR_SOP_attribwrangle(APR_Node, bpy.types.Node):
+class APR_GEO_attribscript(APR_Node, bpy.types.Node):
     """Run an Aether Script snippet over every point / prim / vertex (vectorized), or Python on the whole geometry"""
-    bl_idname = "APR_SOP_attribwrangle"
-    bl_label = "Attribute Wrangle"
+    bl_idname = "APR_GEO_attribscript"
+    bl_label = "Attribute Script"
     bl_icon = "SCRIPT"
     CATEGORY = "Code"
     INPUTS = ("Input 1", "Input 2", "Input 3", "Input 4")
     PARAMS = (
-        ("Wrangle", ["run_over", "snippet"]),
+        ("Script", ["run_over", "snippet"]),
         ("Source & Filter", ["group", "language", "text"]),
     )
     run_over: PR.E("Run Over", RUN_OVER, desc="Element domain iterated over by Aether Script: Points, Primitives, Vertices, or once for Detail")
-    group: PR.S("Group", desc="Optional point or primitive group restricting which elements the wrangle modifies")
+    group: PR.S("Group", desc="Optional point or primitive group restricting which elements the script modifies")
     language: PR.E("Language", [("AX", "Aether Script (AX)", "Vectorized Aether Script syntax: @P, @Cd, if, for, ch()..."),
                                 ("PYTHON", "Python", "geo, inputs, np, frame, time, ch()")], desc="Choose vectorized Aether Script (AX) or full Python numpy scripting")
     snippet: PR.S("Aether Script", EXAMPLES["AX"], desc="Code (use the Text Editor button for multi-line code)")
@@ -74,8 +74,8 @@ class APR_SOP_attribwrangle(APR_Node, bpy.types.Node):
                 code_col.prop(self, "snippet", text="")
             code_col.separator(factor=0.2)
             row = code_col.row(align=True)
-            row.operator("aether_procedural.wrangle_edit", icon="TEXT").node = self.name
-            row.operator("aether_procedural.wrangle_spares", icon="ADD").node = self.name
+            row.operator("aether_procedural.script_edit", icon="TEXT").node = self.name
+            row.operator("aether_procedural.script_spares", icon="ADD").node = self.name
             return
         super().draw_parm(layout, name)
 
@@ -142,11 +142,11 @@ def _node(context, name):
     return tree.nodes.get(name) if tree else None
 
 
-class APR_OT_wrangle_edit(bpy.types.Operator):
-    """Edit this wrangle's code in a Text Editor (multi-line); the node recooks as you type"""
-    bl_idname = "aether_procedural.wrangle_edit"
+class APR_OT_script_edit(bpy.types.Operator):
+    """Edit this script's code in a Text Editor (multi-line); the node recooks as you type"""
+    bl_idname = "aether_procedural.script_edit"
     bl_label = "Edit in Text Editor"
-    node: bpy.props.StringProperty(description="Target Attribute Wrangle node name")
+    node: bpy.props.StringProperty(description="Target Attribute Script node name")
 
     def execute(self, context):
         n = _node(context, self.node)
@@ -177,12 +177,12 @@ class APR_OT_wrangle_edit(bpy.types.Operator):
         return {"FINISHED"}
 
 
-class APR_OT_wrangle_spares(bpy.types.Operator):
+class APR_OT_script_spares(bpy.types.Operator):
     """Create spare parameters for every ch("name") used in the code"""
-    bl_idname = "aether_procedural.wrangle_spares"
+    bl_idname = "aether_procedural.script_spares"
     bl_label = "Create Spare Parameters"
     bl_options = {"UNDO"}
-    node: bpy.props.StringProperty(description="Target Attribute Wrangle node name")
+    node: bpy.props.StringProperty(description="Target Attribute Script node name")
 
     def execute(self, context):
         from .. import ax_script
@@ -217,7 +217,7 @@ def text_editor_header(self, context):
                          icon="PROPERTIES").ui_type = "PROPERTIES"
 
 
-CLASSES = (APR_SOP_attribwrangle, APR_OT_wrangle_edit, APR_OT_wrangle_spares)
+CLASSES = (APR_GEO_attribscript, APR_OT_script_edit, APR_OT_script_spares)
 
 
 def register():

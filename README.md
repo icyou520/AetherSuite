@@ -6,7 +6,7 @@ A 16-tool native simulation, procedural node graph, 3D camera matchmove, and mat
 
 ![Aether Suite Live Blender 5.3 UI](docs/images/showcase_ui.jpg)
 
-> **Full User Manual:** Read [`docs/MANUAL.md`](docs/MANUAL.md) for step-by-step guides to every simulation tool, preset catalogs, multi-sim pipelines, and a complete deep dive into **Aether Procedural** (workspace, hotkeys, 150+ nodes, Aether Script wrangles, and procedural recipes).
+> **Full User Manual:** Read [`docs/MANUAL.md`](docs/MANUAL.md) for step-by-step guides to every simulation tool, preset catalogs, multi-sim pipelines, and a complete deep dive into **Aether Procedural** (workspace, hotkeys, 150+ nodes, Aether Script scripts, and procedural recipes).
 
 ---
 
@@ -36,12 +36,12 @@ You can also inspect and rebuild every single native kernel yourself from source
 | 6 | `aether_weaver` | Unified XPBD Cloth + Softbody + Sand/Grains Coupling | **C Kernel** (`weaver.c`) |
 | 7 | `aether_mpm` | MLS-MPM Continuum Solver (Lava, Snow, Mud, Melting Metal) | **Apple Metal GPU** (`mpm_metal.m` + `mpm_kernels.metal`) |
 | 8 | `aether_softbody` | Tetrahedral XPBD Soft-Body Solver | **C Kernel** (`xpbd.c`) |
-| 9 | `aether_particles` | High-Throughput POP Particle Solver | **C Kernel** (`pops.c`) |
+| 9 | `aether_particles` | High-Throughput Particle Solver | **C Kernel** (`particle_ops.c`) |
 | 10 | `aether_splash` | Procedural Liquid Crown & Splash Generator | Geometry Nodes |
 | 11 | `aether_clouds` | Volumetric OpenVDB Cloudscape Generator | NumPy / OpenVDB |
 | 12 | `aether_motion` | Procedural Cloners, Fields & Shockwave Effectors | Python / Instancing |
 | 13 | `aether_fields` | Surface Growth Solver (Ivy, Crystals, Coral, Frost) | NumPy / Blender Mesh |
-| 14 | `aether_procedural` | 150-Node Procedural SOP/VOP/DOP/OBJ/LOP/COP/TOP Graph + Aether Script | Python / NumPy |
+| 14 | `aether_procedural` | 150-Node Procedural Scene/Geometry/Dynamics Graph + Aether Script | Python / NumPy |
 | 15 | `aether_track` | 3D Camera Matchmove & KLT Feature Tracking | OpenCV (`cv2`, bundled in Release) |
 | 16 | `remesher_blender` | **Tessera** — Mathematical Quad & Feature-Exact Retopology | `remesher/` + PyMeshLab / Instant Meshes / SciPy / Manifold3D / xatlas |
 

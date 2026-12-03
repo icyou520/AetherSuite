@@ -1,4 +1,4 @@
-"""DOP solver nodes: every Aether simulator plus Blender's built-in Rigid Body, Cloth, Particles and Fluid.
+"""Dynamics solver nodes: every Aether simulator plus Blender's built-in Rigid Body, Cloth, Particles and Fluid.
 Each solve() sets the solver up on the job's temporary scene and returns the objects to sample per frame."""
 
 import importlib
@@ -17,7 +17,7 @@ from .. import meshio
 from .. import params as PR
 from ..geo import Geo
 from ..trees import APR_Node
-from .dop import DATA, _enable_addon
+from .dyn import DATA, _enable_addon
 
 BUSY_MSG = "That add-on is already baking: let it finish first"
 
@@ -70,7 +70,7 @@ def _mesh_points(e, dg):
 
 
 class _Solver(APR_Node):
-    CONTEXTS = ("DOP",)
+    CONTEXTS = ("DYN",)
     SOCKET = DATA
     INPUTS = ("Objects",)
     MULTI = True
@@ -102,9 +102,9 @@ class _Solver(APR_Node):
 
 
 # --------------------------------------------------------------------- Aether Cloth
-class APR_DOP_aether_cloth(_Solver, bpy.types.Node):
+class APR_DYN_aether_cloth(_Solver, bpy.types.Node):
     """Aether Cloth: fabric solver with tearing, wind and collisions"""
-    bl_idname = "APR_DOP_aether_cloth"
+    bl_idname = "APR_DYN_aether_cloth"
     bl_label = "Aether Cloth Solver"
     bl_icon = "MOD_CLOTH"
     ADDON = "aether_cloth"
@@ -153,9 +153,9 @@ WEAVER_PRESETS = ["NONE", "CLOTH", "BALLOON", "BALLOON_POP", "PILLOW", "JELLY", 
                   "CRUMBLE", "BURN", "SHRINK_WRAP", "GOO", "WATER"]
 
 
-class APR_DOP_aether_weaver(_Solver, bpy.types.Node):
+class APR_DYN_aether_weaver(_Solver, bpy.types.Node):
     """Aether Weaver: unified XPBD for cloth, balloons, soft bodies, hair, grains and fluids"""
-    bl_idname = "APR_DOP_aether_weaver"
+    bl_idname = "APR_DYN_aether_weaver"
     bl_label = "Aether Weaver Solver"
     bl_icon = "MOD_SOFT"
     ADDON = "aether_weaver"
@@ -207,9 +207,9 @@ class APR_DOP_aether_weaver(_Solver, bpy.types.Node):
 
 
 # --------------------------------------------------------------------- Aether Softbody
-class APR_DOP_aether_softbody(_Solver, bpy.types.Node):
+class APR_DYN_aether_softbody(_Solver, bpy.types.Node):
     """Aether Softbody: FEM-style lattice soft bodies (jello, rubber, flesh, foam ...)"""
-    bl_idname = "APR_DOP_aether_softbody"
+    bl_idname = "APR_DYN_aether_softbody"
     bl_label = "Aether Softbody Solver"
     bl_icon = "MOD_SOFT"
     ADDON = "aether_softbody"
@@ -248,7 +248,7 @@ class APR_DOP_aether_softbody(_Solver, bpy.types.Node):
     def after(self, job):
         for f in job.extra.get("files", []):
             f = bpy.path.abspath(f) if f else ""
-            if f and os.path.basename(f).startswith("APR_dop_") and f.endswith(".pc2") and os.path.isfile(f):
+            if f and os.path.basename(f).startswith("APR_dyn_") and f.endswith(".pc2") and os.path.isfile(f):
                 os.remove(f)
 
 
@@ -267,14 +267,15 @@ def _domain(job, objs, pad=0.35):
     return job.box_object(lo, hi, "domain"), True
 
 
-class APR_DOP_aether_mpm(_Solver, bpy.types.Node):
+class APR_DYN_aether_mpm(_Solver, bpy.types.Node):
     """Aether MPM: snow, sand, mud, honey, jelly, metal ... (material point method on the GPU)"""
-    bl_idname = "APR_DOP_aether_mpm"
+    bl_idname = "APR_DYN_aether_mpm"
     bl_label = "Aether MPM Solver"
     bl_icon = "MOD_PARTICLES"
     ADDON = "aether_mpm"
-    PARAMS = ("material", "output", "resolution", "particle_density", "gravity", "use_gpu")
+    PARAMS = ("material", "output", "resolution", "particle_density", "viscosity", "gravity", "use_gpu")
     material: PR.E("Material", MPM_MATERIALS, desc="MPM continuum material model (Snow, Sand, Jelly, Mud, Honey, Lava, Metal, etc.)")
+    viscosity: PR.F("Viscosity Override (Pa·s)", 0.0, min=0.0, smax=50.0, desc="Replace the material's viscosity (0 = material default). Higher values slump slower but take more substeps")
     output: PR.E("Output", ["AUTO", "MESH", "SURFACE", "POINTS"], desc="Output representation: deformed input mesh, reconstructed fluid surface, or raw particles")
     resolution: PR.I("Resolution", 64, min=16, max=512, desc="Grid cells along the longest domain side")
     particle_density: PR.I("Particle Density", 2, min=1, max=3, desc="Number of MPM particles spawned per grid cell axis (2 = 8 particles/cell)")
@@ -295,6 +296,8 @@ class APR_DOP_aether_mpm(_Solver, bpy.types.Node):
             a = o.ob.aether_mpm
             a.role = "MATERIAL" if o.role == "BODY" else "EMITTER"
             a.material = p["material"]
+            if p["viscosity"] > 0.0:
+                a.viscosity = p["viscosity"]
             a.output = p["output"]
             a.velocity = o.velocity
             if o.role == "EMITTER":
@@ -312,9 +315,9 @@ class APR_DOP_aether_mpm(_Solver, bpy.types.Node):
 
 
 # --------------------------------------------------------------------- Aether Fluids
-class APR_DOP_aether_fluids(_Solver, bpy.types.Node):
+class APR_DYN_aether_fluids(_Solver, bpy.types.Node):
     """Aether Fluids: FLIP liquids (water, honey, lava ...) meshed from a level set, optional whitewater"""
-    bl_idname = "APR_DOP_aether_fluids"
+    bl_idname = "APR_DYN_aether_fluids"
     bl_label = "Aether Fluids Solver"
     bl_icon = "MOD_FLUIDSIM"
     ADDON = "aether_fluids"
@@ -360,9 +363,9 @@ class APR_DOP_aether_fluids(_Solver, bpy.types.Node):
 
 
 # --------------------------------------------------------------------- Aether Particles
-class APR_DOP_aether_particles(_Solver, bpy.types.Node):
-    """Aether Particles: POP-style emission, forces and collisions (sparks, snow, debris ...)"""
-    bl_idname = "APR_DOP_aether_particles"
+class APR_DYN_aether_particles(_Solver, bpy.types.Node):
+    """Aether Particles: emission, forces and collisions (sparks, snow, debris ...)"""
+    bl_idname = "APR_DYN_aether_particles"
     bl_label = "Aether Particles Solver"
     bl_icon = "PARTICLES"
     ADDON = "aether_particles"
@@ -422,9 +425,9 @@ SMOKE_PRESETS = ["CAMPFIRE", "CIGARETTE", "EXPLOSION", "OIL_FIRE", "DRY_ICE", "S
                  "CANDLE_SNUFF", "DUST_IMPACT", "SCIFI_PLASMA"]
 
 
-class APR_DOP_aether_smoke(_Solver, bpy.types.Node):
+class APR_DYN_aether_smoke(_Solver, bpy.types.Node):
     """Aether Smoke: GPU (Metal) smoke and fire; imported as density points (VDBs stay on disk)"""
-    bl_idname = "APR_DOP_aether_smoke"
+    bl_idname = "APR_DYN_aether_smoke"
     bl_label = "Aether Smoke Solver"
     bl_icon = "OUTLINER_OB_VOLUME"
     ADDON = "aether_smoke"
@@ -433,7 +436,7 @@ class APR_DOP_aether_smoke(_Solver, bpy.types.Node):
     quality: PR.E("Resolution", [("64", "64", ""), ("96", "96", ""), ("128", "128", ""), ("160", "160", ""),
                                  ("200", "200", ""), ("256", "256", "")], desc="Voxel resolution along the longest smoke domain axis")
     substeps: PR.I("Substeps", 1, min=1, max=6, desc="Simulation substeps per frame for fast-moving plumes or explosions")
-    threshold: PR.F("Density Threshold", 0.05, min=0.0, desc="Minimum voxel smoke density imported as SOP points")
+    threshold: PR.F("Density Threshold", 0.05, min=0.0, desc="Minimum voxel smoke density imported as points")
     max_points: PR.I("Max Points", 150000, min=100, desc="Maximum number of voxel points imported per frame")
 
     def solve(self, job, objs, p):
@@ -521,9 +524,9 @@ def _vdb_points(path, vox, origin, M, thr, cap):
 
 
 # --------------------------------------------------------------------- Aether Fracture
-class APR_DOP_aether_fracture(_Solver, bpy.types.Node):
+class APR_DYN_aether_fracture(_Solver, bpy.types.Node):
     """Aether Fracture: Voronoi / glass / wood / brick fracture with glue, rigid bodies and debris"""
-    bl_idname = "APR_DOP_aether_fracture"
+    bl_idname = "APR_DYN_aether_fracture"
     bl_label = "Aether Fracture Solver"
     bl_icon = "MOD_EXPLODE"
     ADDON = "aether_fracture"
@@ -585,9 +588,9 @@ def _recentre(ob):
     ob.location = Vector(mid)
 
 
-class APR_DOP_rigidbody(_Solver, bpy.types.Node):
+class APR_DYN_rigidbody(_Solver, bpy.types.Node):
     """Blender Rigid Body (Bullet): active bodies fall and collide with static objects"""
-    bl_idname = "APR_DOP_rigidbody"
+    bl_idname = "APR_DYN_rigidbody"
     bl_label = "Rigid Body Solver"
     bl_icon = "RIGID_BODY"
     CATEGORY = "Blender Solvers"
@@ -632,11 +635,11 @@ class APR_DOP_rigidbody(_Solver, bpy.types.Node):
             rb.collision_shape, rb.friction = "BOX", p["friction"]
         # Apply upstream composable Gravity / Wind / Glue Constraints
         for fn, fp in job.extra.get("forces", ()):
-            if fn.bl_idname == "APR_DOP_gravity":
+            if fn.bl_idname == "APR_DYN_gravity":
                 job.tmp.gravity = fp["force"]
                 job.tmp.use_gravity = True
-            elif fn.bl_idname == "APR_DOP_wind":
-                ff_ob = bpy.data.objects.new(f"APR_dop_{fn.name}", None)
+            elif fn.bl_idname == "APR_DYN_wind":
+                ff_ob = bpy.data.objects.new(f"APR_dyn_{fn.name}", None)
                 job.tmp.collection.objects.link(ff_ob)
                 with bpy.context.temp_override(scene=job.tmp, view_layer=job.tmp.view_layers[0],
                                                active_object=ff_ob, object=ff_ob, selected_objects=[ff_ob]):
@@ -646,7 +649,7 @@ class APR_DOP_rigidbody(_Solver, bpy.types.Node):
                 eff.field.strength = float(v.length) * float(fp["air_resistance"])
                 if v.length > 1e-6:
                     eff.rotation_euler = v.to_track_quat("-Z", "Y").to_euler()
-            elif fn.bl_idname == "APR_DOP_constraint" and len(bodies) >= 2:
+            elif fn.bl_idname == "APR_DYN_constraint" and len(bodies) >= 2:
                 rad = float(fp["radius"])
                 strength = float(fp["strength"])
                 locs = [o.ob.location for o in bodies]
@@ -668,9 +671,9 @@ class APR_DOP_rigidbody(_Solver, bpy.types.Node):
         return [(o.ob, None) for o in bodies]
 
 
-class APR_DOP_cloth(_Solver, bpy.types.Node):
+class APR_DYN_cloth(_Solver, bpy.types.Node):
     """Blender Cloth modifier solver"""
-    bl_idname = "APR_DOP_cloth"
+    bl_idname = "APR_DYN_cloth"
     bl_label = "Cloth Solver"
     bl_icon = "MOD_CLOTH"
     CATEGORY = "Blender Solvers"
@@ -702,9 +705,9 @@ class APR_DOP_cloth(_Solver, bpy.types.Node):
         return [(o.ob, None) for o in bodies]
 
 
-class APR_DOP_particles(_Solver, bpy.types.Node):
+class APR_DYN_particles(_Solver, bpy.types.Node):
     """Blender particle system (Newtonian) emitted from the source objects"""
-    bl_idname = "APR_DOP_particles"
+    bl_idname = "APR_DYN_particles"
     bl_label = "Particle Solver"
     bl_icon = "PARTICLES"
     CATEGORY = "Blender Solvers"
@@ -763,9 +766,9 @@ class APR_DOP_particles(_Solver, bpy.types.Node):
         return [(o.ob, sampler) for o in ems]
 
 
-class APR_DOP_fluid(_Solver, bpy.types.Node):
+class APR_DYN_fluid(_Solver, bpy.types.Node):
     """Blender Fluid (native FLIP liquid), simulated while stepping frames (replay cache)"""
-    bl_idname = "APR_DOP_fluid"
+    bl_idname = "APR_DYN_fluid"
     bl_label = "Fluid Solver"
     bl_icon = "MOD_FLUIDSIM"
     CATEGORY = "Blender Solvers"
@@ -804,9 +807,9 @@ class APR_DOP_fluid(_Solver, bpy.types.Node):
         return [(dom, None)]
 
 
-# --------------------------------------------------------------------- Composable DOP Forces, Constraints & Live POP Solver
-class _ForceDop(APR_Node):
-    CONTEXTS = ("DOP",)
+# --------------------------------------------------------------------- Composable Forces, Constraints & Live Particle Solver
+class _ForceDyn(APR_Node):
+    CONTEXTS = ("DYN",)
     SOCKET = DATA
     INPUTS = ("Objects",)
     MULTI = True
@@ -815,19 +818,19 @@ class _ForceDop(APR_Node):
     IS_FORCE = True
 
 
-class APR_DOP_gravity(_ForceDop, bpy.types.Node):
-    """Uniform gravity acceleration force (works with POP Solver & Rigid Body Solver)"""
-    bl_idname = "APR_DOP_gravity"
+class APR_DYN_gravity(_ForceDyn, bpy.types.Node):
+    """Uniform gravity acceleration force (works with Particle Solver (Live) & Rigid Body Solver)"""
+    bl_idname = "APR_DYN_gravity"
     bl_label = "Gravity Force"
     bl_icon = "FORCE_CHARGE"
     PARAMS = ("force",)
     force: PR.V("Force", (0.0, 0.0, -9.81), subtype="ACCELERATION", desc="Uniform gravity acceleration vector in m/s²")
 
 
-class APR_DOP_wind(_ForceDop, bpy.types.Node):
-    """POP Wind: directional wind velocity with 3D Perlin turbulence"""
-    bl_idname = "APR_DOP_wind"
-    bl_label = "POP Wind"
+class APR_DYN_wind(_ForceDyn, bpy.types.Node):
+    """Particle Wind: directional wind velocity with 3D Perlin turbulence"""
+    bl_idname = "APR_DYN_wind"
+    bl_label = "Particle Wind"
     bl_icon = "FORCE_WIND"
     PARAMS = ("velocity", "air_resistance", "amp", "freq", "offset")
     velocity: PR.V("Wind Velocity", (2.0, 0.0, 0.0), subtype="VELOCITY", desc="Target wind velocity vector pushing particles (m/s)")
@@ -837,28 +840,28 @@ class APR_DOP_wind(_ForceDop, bpy.types.Node):
     offset: PR.V("Noise Offset", (0.0, 0.0, 0.0), desc="3D offset scrolling the wind noise field")
 
 
-class APR_DOP_drag(_ForceDop, bpy.types.Node):
-    """POP Drag: velocity damping toward target velocity"""
-    bl_idname = "APR_DOP_drag"
-    bl_label = "POP Drag"
+class APR_DYN_drag(_ForceDyn, bpy.types.Node):
+    """Particle Drag: velocity damping toward target velocity"""
+    bl_idname = "APR_DYN_drag"
+    bl_label = "Particle Drag"
     bl_icon = "FORCE_DRAG"
     PARAMS = ("air_resistance", "target_vel")
     air_resistance: PR.F("Air Resistance", 0.5, min=0.0, desc="Drag damping factor resisting particle motion")
     target_vel: PR.V("Target Velocity", (0.0, 0.0, 0.0), subtype="VELOCITY", desc="Ambient medium velocity that drag slows particles toward")
 
 
-class APR_DOP_popwrangle(_ForceDop, bpy.types.Node):
-    """POP Wrangle: run an Aether Script snippet on simulated particles every substep (@P, @v, @force, @age, @life)"""
-    bl_idname = "APR_DOP_popwrangle"
-    bl_label = "POP Wrangle"
+class APR_DYN_particlescript(_ForceDyn, bpy.types.Node):
+    """Particle Script: run an Aether Script snippet on simulated particles every substep (@P, @v, @force, @age, @life)"""
+    bl_idname = "APR_DYN_particlescript"
+    bl_label = "Particle Script"
     bl_icon = "SCRIPT"
     PARAMS = ("snippet",)
     snippet: PR.S("Aether Script", "@force += set(0, 0, sin(@P.x * 2 + @Time * 4) * 3.0);", desc="Aether Script snippet executed per substep on every particle (@P, @v, @force, @age, @life, @id)")
 
 
-class APR_DOP_constraint(_ForceDop, bpy.types.Node):
+class APR_DYN_constraint(_ForceDyn, bpy.types.Node):
     """Glue Constraint: binds nearby Rigid Body pieces until impact exceeds Strength"""
-    bl_idname = "APR_DOP_constraint"
+    bl_idname = "APR_DYN_constraint"
     bl_label = "Glue Constraint"
     bl_icon = "CONSTRAINT"
     IS_FORCE = False
@@ -868,10 +871,10 @@ class APR_DOP_constraint(_ForceDop, bpy.types.Node):
     radius: PR.F("Search Radius", 1.5, min=0.01, desc="Maximum distance between piece centers to create a glue constraint")
 
 
-class APR_DOP_popsolver(_Solver, bpy.types.Node):
-    """Live POP Solver: fast pure-NumPy particle solver composing Gravity, POP Wind, POP Drag & POP Wrangle in RAM"""
-    bl_idname = "APR_DOP_popsolver"
-    bl_label = "POP Solver (Live)"
+class APR_DYN_liveparticles(_Solver, bpy.types.Node):
+    """Live Particle Solver: fast pure-NumPy particle solver composing Gravity, Particle Wind, Particle Drag & Particle Script in RAM"""
+    bl_idname = "APR_DYN_liveparticles"
+    bl_label = "Particle Solver (Live)"
     bl_icon = "PARTICLES"
     CATEGORY = "Solvers"
     PARAMS = ("substeps", "emit_rate", "life", "life_var", "init_vel", "use_ground", "ground_height",
@@ -955,9 +958,9 @@ class APR_DOP_popsolver(_Solver, bpy.types.Node):
             F = np.zeros_like(P)
             for fn, fp in forces:
                 idn = fn.bl_idname
-                if idn == "APR_DOP_gravity":
+                if idn == "APR_DYN_gravity":
                     F += np.asarray(fp["force"], np.float64)
-                elif idn == "APR_DOP_wind":
+                elif idn == "APR_DYN_wind":
                     wvel = np.asarray(fp["velocity"], np.float64)
                     ar = float(fp["air_resistance"])
                     F += (wvel - V) * ar
@@ -967,11 +970,11 @@ class APR_DOP_popsolver(_Solver, bpy.types.Node):
                         off = np.asarray(fp["offset"], np.float64) + np.array([0.0, 0.0, (frame + sub / substeps) * 0.1])
                         turb = NZ.vfbm(P / freq + off, octaves=2)
                         F += turb * amp
-                elif idn == "APR_DOP_drag":
+                elif idn == "APR_DYN_drag":
                     ar = float(fp["air_resistance"])
                     tv = np.asarray(fp["target_vel"], np.float64)
                     F += (tv - V) * ar
-                elif idn == "APR_DOP_popwrangle":
+                elif idn == "APR_DYN_particlescript":
                     src = (fp.get("snippet") or "").strip()
                     if src:
                         tg = Geo(P.astype(np.float32))
@@ -1024,7 +1027,7 @@ class APR_DOP_popsolver(_Solver, bpy.types.Node):
         return res
 
 
-CLASSES = (APR_DOP_aether_cloth, APR_DOP_aether_weaver, APR_DOP_aether_softbody, APR_DOP_aether_mpm,
-           APR_DOP_aether_fluids, APR_DOP_aether_particles, APR_DOP_aether_smoke, APR_DOP_aether_fracture,
-           APR_DOP_rigidbody, APR_DOP_cloth, APR_DOP_particles, APR_DOP_fluid,
-           APR_DOP_gravity, APR_DOP_wind, APR_DOP_drag, APR_DOP_popwrangle, APR_DOP_constraint, APR_DOP_popsolver)
+CLASSES = (APR_DYN_aether_cloth, APR_DYN_aether_weaver, APR_DYN_aether_softbody, APR_DYN_aether_mpm,
+           APR_DYN_aether_fluids, APR_DYN_aether_particles, APR_DYN_aether_smoke, APR_DYN_aether_fracture,
+           APR_DYN_rigidbody, APR_DYN_cloth, APR_DYN_particles, APR_DYN_fluid,
+           APR_DYN_gravity, APR_DYN_wind, APR_DYN_drag, APR_DYN_particlescript, APR_DYN_constraint, APR_DYN_liveparticles)

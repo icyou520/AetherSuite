@@ -1,4 +1,4 @@
-"""Interactive 3D Viewport Gizmos for the active SOP/OBJ node: Translate arrows, Rotate rings, and Scale handles."""
+"""Interactive 3D Viewport Gizmos for the active geometry/scene node: Translate arrows, Rotate rings, and Scale handles."""
 
 import math
 
@@ -8,46 +8,46 @@ from mathutils import Matrix, Vector
 from .. import cook
 from . import panels
 
-# Map SOP/OBJ bl_idname -> vector3 translation property
+# Map geometry/scene bl_idname -> vector3 translation property
 GIZMO_PROPS = {
-    "APR_SOP_transform": "translate",
-    "APR_SOP_copytransform": "translate",
-    "APR_SOP_clip": "origin",
-    "APR_SOP_mirror": "origin",
-    "APR_SOP_bend": "origin",
-    "APR_SOP_twist": "origin",
-    "APR_SOP_rbdmaterialfracture": "impact_point",
-    "APR_SOP_box": "center",
-    "APR_SOP_platonic": "center",
-    "APR_SOP_sphere": "center",
-    "APR_SOP_grid": "center",
-    "APR_SOP_tube": "center",
-    "APR_SOP_torus": "center",
-    "APR_SOP_metaball": "center",
-    "APR_OBJ_geo": "translate",
-    "APR_OBJ_null": "translate",
-    "APR_OBJ_camera": "translate",
-    "APR_OBJ_light": "translate",
+    "APR_GEO_transform": "translate",
+    "APR_GEO_copytransform": "translate",
+    "APR_GEO_clip": "origin",
+    "APR_GEO_mirror": "origin",
+    "APR_GEO_bend": "origin",
+    "APR_GEO_twist": "origin",
+    "APR_GEO_materialfracture": "impact_point",
+    "APR_GEO_box": "center",
+    "APR_GEO_platonic": "center",
+    "APR_GEO_sphere": "center",
+    "APR_GEO_grid": "center",
+    "APR_GEO_tube": "center",
+    "APR_GEO_torus": "center",
+    "APR_GEO_metaball": "center",
+    "APR_SCN_geo": "translate",
+    "APR_SCN_null": "translate",
+    "APR_SCN_camera": "translate",
+    "APR_SCN_light": "translate",
 }
 
-# Map SOP/OBJ bl_idname -> vector3 Euler rotation (degrees) property
+# Map geometry/scene bl_idname -> vector3 Euler rotation (degrees) property
 GIZMO_ROT_PROPS = {
-    "APR_SOP_transform": "rotate",
-    "APR_SOP_copytransform": "rotate",
-    "APR_OBJ_geo": "rotate",
-    "APR_OBJ_null": "rotate",
-    "APR_OBJ_camera": "rotate",
-    "APR_OBJ_light": "rotate",
+    "APR_GEO_transform": "rotate",
+    "APR_GEO_copytransform": "rotate",
+    "APR_SCN_geo": "rotate",
+    "APR_SCN_null": "rotate",
+    "APR_SCN_camera": "rotate",
+    "APR_SCN_light": "rotate",
 }
 
-# Map SOP/OBJ bl_idname -> vector3 scale/size property
+# Map geometry/scene bl_idname -> vector3 scale/size property
 GIZMO_SCALE_PROPS = {
-    "APR_SOP_transform": "scale",
-    "APR_SOP_copytransform": "scale",
-    "APR_SOP_box": "size",
-    "APR_SOP_sphere": "radius",
-    "APR_OBJ_geo": "scale",
-    "APR_OBJ_null": "scale",
+    "APR_GEO_transform": "scale",
+    "APR_GEO_copytransform": "scale",
+    "APR_GEO_box": "size",
+    "APR_GEO_sphere": "radius",
+    "APR_SCN_geo": "scale",
+    "APR_SCN_null": "scale",
 }
 
 
@@ -73,14 +73,14 @@ def _active_target(context):
         sprop = None
     if not (tprop or rprop or sprop):
         return None, None, None, None, None
-    # Enclosing OBJ world matrix so SOP-local handles align with the viewport object
+    # Enclosing scene world matrix so node-local handles align with the viewport object
     M = Matrix.Identity(4)
-    if tree.apr_context != "OBJ":
+    if tree.apr_context != "SCENE":
         p = cook.parent_node(tree)
         for _ in range(8):
             if p is None:
                 break
-            if p.bl_idname == "APR_OBJ_geo":
+            if p.bl_idname == "APR_SCN_geo":
                 ob = getattr(p, "out_object", None)
                 if ob is not None:
                     try:
@@ -92,9 +92,9 @@ def _active_target(context):
     return n, tprop, rprop, sprop, M
 
 
-class APR_GGT_sop_gizmo(bpy.types.GizmoGroup):
-    """Interactive 3D Translate, Rotate, and Scale viewport handles bound to the active SOP/OBJ node"""
-    bl_idname = "APR_GGT_sop_gizmo"
+class APR_GGT_node_gizmo(bpy.types.GizmoGroup):
+    """Interactive 3D Translate, Rotate, and Scale viewport handles bound to the active geometry/scene node"""
+    bl_idname = "APR_GGT_node_gizmo"
     bl_label = "Aether Procedural Gizmo"
     bl_space_type = "VIEW_3D"
     bl_region_type = "WINDOW"
@@ -235,12 +235,12 @@ class APR_GGT_sop_gizmo(bpy.types.GizmoGroup):
                 scz.matrix_basis = Matrix.Translation(center_pos) @ rot_only @ axis_rot
 
 
-CLASSES = (APR_GGT_sop_gizmo,)
+CLASSES = (APR_GGT_node_gizmo,)
 
 
 def register():
     bpy.types.Scene.apr_show_gizmos = bpy.props.BoolProperty(
-        name="3D Handles", default=True, description="Show interactive 3D gizmos for the active SOP/OBJ node"
+        name="3D Handles", default=True, description="Show interactive 3D gizmos for the active geometry/scene node"
     )
     bpy.types.Scene.apr_gizmo_mode = bpy.props.EnumProperty(
         name="Gizmo Mode",

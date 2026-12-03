@@ -1,4 +1,4 @@
-"""Everyday procedural SOPs: Match Size, Trail, Attribute Transfer, Attribute Blur, Measure, Ray, Copy & Transform,
+"""Everyday procedural nodes: Match Size, Trail, Attribute Transfer, Attribute Blur, Measure, Ray, Copy & Transform,
 Sort, Clip, Mirror, Carve, UV Project, Point Deform, Boolean, Voronoi Fracture."""
 
 import fnmatch
@@ -54,9 +54,9 @@ def _match_names(avail, pattern):
 
 
 # ------------------------------------------------------------------ Match Size
-class APR_SOP_matchsize(APR_Node, bpy.types.Node):
+class APR_GEO_matchsize(APR_Node, bpy.types.Node):
     """Center, sit on ground, or fit bounds to Input 2 (Match Size)"""
-    bl_idname = "APR_SOP_matchsize"
+    bl_idname = "APR_GEO_matchsize"
     bl_label = "Match Size"
     bl_icon = "MOD_LENGTH"
     CATEGORY = "Modify"
@@ -113,9 +113,9 @@ class APR_SOP_matchsize(APR_Node, bpy.types.Node):
 
 
 # ------------------------------------------------------------------ Trail
-class APR_SOP_trail(APR_Node, bpy.types.Node):
+class APR_GEO_trail(APR_Node, bpy.types.Node):
     """Compute velocity (v) across frames, or build motion trails / ribbons from previous frames"""
-    bl_idname = "APR_SOP_trail"
+    bl_idname = "APR_GEO_trail"
     bl_label = "Trail"
     bl_icon = "FORCE_CURVE"
     CATEGORY = "Modify"
@@ -176,9 +176,9 @@ class APR_SOP_trail(APR_Node, bpy.types.Node):
 
 
 # ------------------------------------------------------------------ Attribute Transfer
-class APR_SOP_attribtransfer(APR_Node, bpy.types.Node):
+class APR_GEO_attribtransfer(APR_Node, bpy.types.Node):
     """Transfer point attributes from Input 2 by proximity with distance threshold & smooth blend"""
-    bl_idname = "APR_SOP_attribtransfer"
+    bl_idname = "APR_GEO_attribtransfer"
     bl_label = "Attribute Transfer"
     bl_icon = "MOD_DATA_TRANSFER"
     CATEGORY = "Attribute"
@@ -253,9 +253,9 @@ class APR_SOP_attribtransfer(APR_Node, bpy.types.Node):
 
 
 # ------------------------------------------------------------------ Attribute Blur
-class APR_SOP_attribblur(APR_Node, bpy.types.Node):
+class APR_GEO_attribblur(APR_Node, bpy.types.Node):
     """Smooth any point attribute (P, Cd, masks, vectors) across mesh neighbors"""
-    bl_idname = "APR_SOP_attribblur"
+    bl_idname = "APR_GEO_attribblur"
     bl_label = "Attribute Blur"
     bl_icon = "SMOOTHCURVE"
     CATEGORY = "Attribute"
@@ -301,9 +301,9 @@ class APR_SOP_attribblur(APR_Node, bpy.types.Node):
 
 
 # ------------------------------------------------------------------ Measure
-class APR_SOP_measure(APR_Node, bpy.types.Node):
+class APR_GEO_measure(APR_Node, bpy.types.Node):
     """Measure primitive area, perimeter, or point curvature into an attribute"""
-    bl_idname = "APR_SOP_measure"
+    bl_idname = "APR_GEO_measure"
     bl_label = "Measure"
     bl_icon = "DRIVER_DISTANCE"
     CATEGORY = "Attribute"
@@ -353,9 +353,9 @@ class APR_SOP_measure(APR_Node, bpy.types.Node):
 
 
 # ------------------------------------------------------------------ Ray
-class APR_SOP_ray(APR_Node, bpy.types.Node):
+class APR_GEO_ray(APR_Node, bpy.types.Node):
     """Project points onto Input 2 along normals or closest surface point"""
-    bl_idname = "APR_SOP_ray"
+    bl_idname = "APR_GEO_ray"
     bl_label = "Ray"
     bl_icon = "SNAP_FACE"
     CATEGORY = "Modify"
@@ -409,9 +409,9 @@ class APR_SOP_ray(APR_Node, bpy.types.Node):
 
 
 # ------------------------------------------------------------------ Copy and Transform
-class APR_SOP_copyxform(APR_Node, bpy.types.Node):
+class APR_GEO_copyxform(APR_Node, bpy.types.Node):
     """Duplicate geometry N times with incremental translate, rotate and scale"""
-    bl_idname = "APR_SOP_copyxform"
+    bl_idname = "APR_GEO_copyxform"
     bl_label = "Copy and Transform"
     bl_icon = "MOD_ARRAY"
     CATEGORY = "Modify"
@@ -452,9 +452,9 @@ _SORT_MODES = [
 ]
 
 
-class APR_SOP_sort(APR_Node, bpy.types.Node):
+class APR_GEO_sort(APR_Node, bpy.types.Node):
     """Reorder point or primitive numbers by axis, proximity, vector, random, shift, or reverse"""
-    bl_idname = "APR_SOP_sort"
+    bl_idname = "APR_GEO_sort"
     bl_label = "Sort"
     bl_icon = "SORTALPHA"
     CATEGORY = "Utility"
@@ -526,9 +526,9 @@ class APR_SOP_sort(APR_Node, bpy.types.Node):
 
 
 # ------------------------------------------------------------------ Clip
-class APR_SOP_clip(APR_Node, bpy.types.Node):
+class APR_GEO_clip(APR_Node, bpy.types.Node):
     """Slice geometry with a plane (keep above, below, or split both sides)"""
-    bl_idname = "APR_SOP_clip"
+    bl_idname = "APR_GEO_clip"
     bl_label = "Clip"
     bl_icon = "MOD_DECIM"
     CATEGORY = "Polygon"
@@ -565,9 +565,9 @@ class APR_SOP_clip(APR_Node, bpy.types.Node):
 
 
 # ------------------------------------------------------------------ Mirror
-class APR_SOP_mirror(APR_Node, bpy.types.Node):
+class APR_GEO_mirror(APR_Node, bpy.types.Node):
     """Mirror geometry across a plane (optionally keeping the original and fusing the seam)"""
-    bl_idname = "APR_SOP_mirror"
+    bl_idname = "APR_GEO_mirror"
     bl_label = "Mirror"
     bl_icon = "MOD_MIRROR"
     CATEGORY = "Polygon"
@@ -608,9 +608,9 @@ class APR_SOP_mirror(APR_Node, bpy.types.Node):
 
 
 # ------------------------------------------------------------------ Carve
-class APR_SOP_carve(APR_Node, bpy.types.Node):
+class APR_GEO_carve(APR_Node, bpy.types.Node):
     """Trim curves/polylines from First U to Second U (0..1)"""
-    bl_idname = "APR_SOP_carve"
+    bl_idname = "APR_GEO_carve"
     bl_label = "Carve"
     bl_icon = "CURVE_PATH"
     CATEGORY = "Modify"
@@ -663,9 +663,9 @@ class APR_SOP_carve(APR_Node, bpy.types.Node):
 
 
 # ------------------------------------------------------------------ UV Project
-class APR_SOP_uvproject(APR_Node, bpy.types.Node):
+class APR_GEO_uvproject(APR_Node, bpy.types.Node):
     """Project planar, cylindrical, spherical, or box UVs into vertex['uv']"""
-    bl_idname = "APR_SOP_uvproject"
+    bl_idname = "APR_GEO_uvproject"
     bl_label = "UV Project"
     bl_icon = "UV"
     CATEGORY = "Attribute"
@@ -721,9 +721,9 @@ class APR_SOP_uvproject(APR_Node, bpy.types.Node):
 
 
 # ------------------------------------------------------------------ Point Deform
-class APR_SOP_pointdeform(APR_Node, bpy.types.Node):
+class APR_GEO_pointdeform(APR_Node, bpy.types.Node):
     """Deform hi-res Input 1 using rest Input 2 and deformed Input 3 (lattice / sim cage)"""
-    bl_idname = "APR_SOP_pointdeform"
+    bl_idname = "APR_GEO_pointdeform"
     bl_label = "Point Deform"
     bl_icon = "MOD_MESHDEFORM"
     CATEGORY = "Deform"
@@ -764,9 +764,9 @@ class APR_SOP_pointdeform(APR_Node, bpy.types.Node):
 
 
 # ------------------------------------------------------------------ Native Boolean
-class APR_SOP_boolean(APR_Node, bpy.types.Node):
+class APR_GEO_boolean(APR_Node, bpy.types.Node):
     """CSG Boolean (Union, Intersect, Subtract) with seam & inside/outside groups"""
-    bl_idname = "APR_SOP_boolean"
+    bl_idname = "APR_GEO_boolean"
     bl_label = "Boolean"
     bl_icon = "MOD_BOOLEAN"
     CATEGORY = "Polygon"
@@ -813,9 +813,9 @@ class APR_SOP_boolean(APR_Node, bpy.types.Node):
 
 
 # ------------------------------------------------------------------ Voronoi Fracture
-class APR_SOP_voronoifracture(APR_Node, bpy.types.Node):
+class APR_GEO_voronoifracture(APR_Node, bpy.types.Node):
     """Shatter Input 1 into Voronoi pieces using Input 2 points (or interior scattered seeds)"""
-    bl_idname = "APR_SOP_voronoifracture"
+    bl_idname = "APR_GEO_voronoifracture"
     bl_label = "Voronoi Fracture"
     bl_icon = "MOD_EXPLODE"
     CATEGORY = "Polygon"
@@ -901,7 +901,7 @@ class APR_SOP_voronoifracture(APR_Node, bpy.types.Node):
 
 
 CLASSES = (
-    APR_SOP_matchsize, APR_SOP_trail, APR_SOP_attribtransfer, APR_SOP_attribblur, APR_SOP_measure,
-    APR_SOP_ray, APR_SOP_copyxform, APR_SOP_sort, APR_SOP_clip, APR_SOP_mirror, APR_SOP_carve,
-    APR_SOP_uvproject, APR_SOP_pointdeform, APR_SOP_boolean, APR_SOP_voronoifracture,
+    APR_GEO_matchsize, APR_GEO_trail, APR_GEO_attribtransfer, APR_GEO_attribblur, APR_GEO_measure,
+    APR_GEO_ray, APR_GEO_copyxform, APR_GEO_sort, APR_GEO_clip, APR_GEO_mirror, APR_GEO_carve,
+    APR_GEO_uvproject, APR_GEO_pointdeform, APR_GEO_boolean, APR_GEO_voronoifracture,
 )

@@ -1,4 +1,4 @@
-"""Procedural modeling SOPs: PolyBevel, PolyReduce, PolyFill, PolyBridge, Divide, Convert Line, Convex Hull,
+"""Procedural modeling nodes: Bevel, Reduce, Fill Holes, Bridge, Divide, Convert Line, Convex Hull,
 Twist, Lattice, Attribute Noise, Attribute Copy, Orient Along Curve, Curve, Platonic Solids,
 Scatter and Align, Group Combine, Group Promote, Exploded View."""
 
@@ -91,11 +91,11 @@ def _quat_from_basis(N, up):
     return q.astype(np.float32)
 
 
-# --------------------------------------------------------------------- 1. PolyBevel
-class APR_SOP_polybevel(APR_Node, bpy.types.Node):
+# --------------------------------------------------------------------- 1. Bevel
+class APR_GEO_bevel(APR_Node, bpy.types.Node):
     """Bevel sharp polygon edges or vertices with controllable offset, divisions, profile and angle threshold"""
-    bl_idname = "APR_SOP_polybevel"
-    bl_label = "PolyBevel"
+    bl_idname = "APR_GEO_bevel"
+    bl_label = "Bevel"
     bl_icon = "MOD_BEVEL"
     CATEGORY = "Polygon"
     PARAMS = (
@@ -149,11 +149,11 @@ class APR_SOP_polybevel(APR_Node, bpy.types.Node):
             bm.free()
 
 
-# --------------------------------------------------------------------- 2. PolyReduce
-class APR_SOP_polyreduce(APR_Node, bpy.types.Node):
+# --------------------------------------------------------------------- 2. Reduce
+class APR_GEO_reduce(APR_Node, bpy.types.Node):
     """Reduce polygon count by target percentage or planar angle while preserving silhouette"""
-    bl_idname = "APR_SOP_polyreduce"
-    bl_label = "PolyReduce"
+    bl_idname = "APR_GEO_reduce"
+    bl_label = "Reduce"
     bl_icon = "MOD_DECIM"
     CATEGORY = "Polygon"
     PARAMS = ("mode", "percent", "angle_limit", "triangulate")
@@ -200,11 +200,11 @@ class APR_SOP_polyreduce(APR_Node, bpy.types.Node):
             bpy.data.meshes.remove(me, do_unlink=True)
 
 
-# --------------------------------------------------------------------- 3. PolyFill
-class APR_SOP_polyfill(APR_Node, bpy.types.Node):
+# --------------------------------------------------------------------- 3. Fill Holes
+class APR_GEO_fillholes(APR_Node, bpy.types.Node):
     """Cap open boundary holes in a polygon mesh with clean triangles or single n-gon patches"""
-    bl_idname = "APR_SOP_polyfill"
-    bl_label = "PolyFill"
+    bl_idname = "APR_GEO_fillholes"
+    bl_label = "Fill Holes"
     bl_icon = "MOD_SOLIDIFY"
     CATEGORY = "Polygon"
     PARAMS = ("fill_mode", "max_sides", "fill_group")
@@ -242,11 +242,11 @@ class APR_SOP_polyfill(APR_Node, bpy.types.Node):
             bm.free()
 
 
-# --------------------------------------------------------------------- 4. PolyBridge
-class APR_SOP_polybridge(APR_Node, bpy.types.Node):
+# --------------------------------------------------------------------- 4. Bridge
+class APR_GEO_bridge(APR_Node, bpy.types.Node):
     """Connect open boundary edge loops with a smooth bridged surface (1 input or bridge Input 1 to Input 2)"""
-    bl_idname = "APR_SOP_polybridge"
-    bl_label = "PolyBridge"
+    bl_idname = "APR_GEO_bridge"
+    bl_label = "Bridge"
     bl_icon = "MOD_MULTIRES"
     CATEGORY = "Polygon"
     INPUTS = ("Input 1", "Input 2")
@@ -282,9 +282,9 @@ class APR_SOP_polybridge(APR_Node, bpy.types.Node):
 
 
 # --------------------------------------------------------------------- 5. Divide
-class APR_SOP_divide(APR_Node, bpy.types.Node):
+class APR_GEO_divide(APR_Node, bpy.types.Node):
     """Triangulate polygons, compute Voronoi-like Dual Mesh, bricker-slice on a grid, or extract outer outline"""
-    bl_idname = "APR_SOP_divide"
+    bl_idname = "APR_GEO_divide"
     bl_label = "Divide"
     bl_icon = "MOD_REMESH"
     CATEGORY = "Polygon"
@@ -369,9 +369,9 @@ class APR_SOP_divide(APR_Node, bpy.types.Node):
 
 
 # --------------------------------------------------------------------- 6. Convert Line
-class APR_SOP_convertline(APR_Node, bpy.types.Node):
+class APR_GEO_convertline(APR_Node, bpy.types.Node):
     """Convert every unique mesh edge into an independent 2-point polyline with a @restlength primitive attribute"""
-    bl_idname = "APR_SOP_convertline"
+    bl_idname = "APR_GEO_convertline"
     bl_label = "Convert Line"
     bl_icon = "MOD_WIREFRAME"
     CATEGORY = "Polygon"
@@ -400,9 +400,9 @@ class APR_SOP_convertline(APR_Node, bpy.types.Node):
 
 
 # --------------------------------------------------------------------- 7. Convex Hull
-class APR_SOP_convexhull(APR_Node, bpy.types.Node):
+class APR_GEO_convexhull(APR_Node, bpy.types.Node):
     """Wrap the input points or geometry tightly in a 3D convex hull shell"""
-    bl_idname = "APR_SOP_convexhull"
+    bl_idname = "APR_GEO_convexhull"
     bl_label = "Convex Hull"
     bl_icon = "MESH_ICOSPHERE"
     CATEGORY = "Polygon"
@@ -432,9 +432,9 @@ class APR_SOP_convexhull(APR_Node, bpy.types.Node):
 
 
 # --------------------------------------------------------------------- 8. Twist (Deformer)
-class APR_SOP_twist(APR_Node, bpy.types.Node):
+class APR_GEO_twist(APR_Node, bpy.types.Node):
     """Deform geometry with Twist, Taper, or Squash & Stretch along an axis with smooth capture range"""
-    bl_idname = "APR_SOP_twist"
+    bl_idname = "APR_GEO_twist"
     bl_label = "Twist"
     bl_icon = "MOD_SIMPLEDEFORM"
     CATEGORY = "Deform"
@@ -500,9 +500,9 @@ class APR_SOP_twist(APR_Node, bpy.types.Node):
 
 
 # --------------------------------------------------------------------- 9. Lattice (FFD)
-class APR_SOP_lattice(APR_Node, bpy.types.Node):
+class APR_GEO_lattice(APR_Node, bpy.types.Node):
     """Deform Input 1 using a Rest Lattice (Input 2) and Deformed Lattice (Input 3) via trilinear/IDW interpolation"""
-    bl_idname = "APR_SOP_lattice"
+    bl_idname = "APR_GEO_lattice"
     bl_label = "Lattice"
     bl_icon = "MOD_LATTICE"
     CATEGORY = "Deform"
@@ -571,9 +571,9 @@ class APR_SOP_lattice(APR_Node, bpy.types.Node):
 
 
 # --------------------------------------------------------------------- 10. Attribute Noise
-class APR_SOP_attribnoise(APR_Node, bpy.types.Node):
+class APR_GEO_attribnoise(APR_Node, bpy.types.Node):
     """Generate procedural 3D Perlin, fBm, Worley or Curl noise into any point or primitive attribute"""
-    bl_idname = "APR_SOP_attribnoise"
+    bl_idname = "APR_GEO_attribnoise"
     bl_label = "Attribute Noise"
     bl_icon = "FORCE_TURBULENCE"
     CATEGORY = "Attribute"
@@ -698,9 +698,9 @@ class APR_SOP_attribnoise(APR_Node, bpy.types.Node):
 
 
 # --------------------------------------------------------------------- 11. Attribute Copy
-class APR_SOP_attribcopy(APR_Node, bpy.types.Node):
+class APR_GEO_attribcopy(APR_Node, bpy.types.Node):
     """Copy point, primitive, or detail attributes from Input 2 onto Input 1 by index or matching ID attribute"""
-    bl_idname = "APR_SOP_attribcopy"
+    bl_idname = "APR_GEO_attribcopy"
     bl_label = "Attribute Copy"
     bl_icon = "COPYDOWN"
     CATEGORY = "Attribute"
@@ -758,9 +758,9 @@ class APR_SOP_attribcopy(APR_Node, bpy.types.Node):
 
 
 # --------------------------------------------------------------------- 12. Orient Along Curve
-class APR_SOP_orientalongcurve(APR_Node, bpy.types.Node):
+class APR_GEO_orientalongcurve(APR_Node, bpy.types.Node):
     """Compute smooth parallel-transport N, up, orient quaternion, and curveu along curve points for Copy to Points"""
-    bl_idname = "APR_SOP_orientalongcurve"
+    bl_idname = "APR_GEO_orientalongcurve"
     bl_label = "Orient Along Curve"
     bl_icon = "CURVE_PATH"
     CATEGORY = "Attribute"
@@ -852,9 +852,9 @@ class APR_SOP_orientalongcurve(APR_Node, bpy.types.Node):
 
 
 # --------------------------------------------------------------------- 13. Curve
-class APR_SOP_curve(APR_Node, bpy.types.Node):
+class APR_GEO_curve(APR_Node, bpy.types.Node):
     """Generate procedural curves (Helix/Spiral, Sine Wave, Arc, Star, Lissajous) with @curveu attribute"""
-    bl_idname = "APR_SOP_curve"
+    bl_idname = "APR_GEO_curve"
     bl_label = "Curve"
     bl_icon = "CURVE_BEZCURVE"
     CATEGORY = "Generate"
@@ -924,9 +924,9 @@ class APR_SOP_curve(APR_Node, bpy.types.Node):
 
 
 # --------------------------------------------------------------------- 14. Platonic Solids
-class APR_SOP_platonic(APR_Node, bpy.types.Node):
+class APR_GEO_platonic(APR_Node, bpy.types.Node):
     """Create classic Platonic solids: Tetrahedron, Cube, Octahedron, Dodecahedron, Icosahedron, or Soccer Ball"""
-    bl_idname = "APR_SOP_platonic"
+    bl_idname = "APR_GEO_platonic"
     bl_label = "Platonic Solids"
     bl_icon = "MESH_ICOSPHERE"
     CATEGORY = "Generate"
@@ -1003,9 +1003,9 @@ class APR_SOP_platonic(APR_Node, bpy.types.Node):
 
 
 # --------------------------------------------------------------------- 15. Scatter and Align
-class APR_SOP_scatteralign(APR_Node, bpy.types.Node):
+class APR_GEO_scatteralign(APR_Node, bpy.types.Node):
     """Scatter non-overlapping points on a surface with Poisson relaxation, @pscale, @N, and @orient for instancing"""
-    bl_idname = "APR_SOP_scatteralign"
+    bl_idname = "APR_GEO_scatteralign"
     bl_label = "Scatter and Align"
     bl_icon = "PARTICLES"
     CATEGORY = "Generate"
@@ -1098,9 +1098,9 @@ class APR_SOP_scatteralign(APR_Node, bpy.types.Node):
 
 
 # --------------------------------------------------------------------- 16. Group Combine
-class APR_SOP_groupcombine(APR_Node, bpy.types.Node):
+class APR_GEO_groupcombine(APR_Node, bpy.types.Node):
     """Combine point or primitive groups with Boolean operations (Union, Intersect, Subtract, XOR, Invert)"""
-    bl_idname = "APR_SOP_groupcombine"
+    bl_idname = "APR_GEO_groupcombine"
     bl_label = "Group Combine"
     bl_icon = "MOD_BOOLEAN"
     CATEGORY = "Group"
@@ -1140,9 +1140,9 @@ class APR_SOP_groupcombine(APR_Node, bpy.types.Node):
 
 
 # --------------------------------------------------------------------- 17. Group Promote
-class APR_SOP_grouppromote(APR_Node, bpy.types.Node):
+class APR_GEO_grouppromote(APR_Node, bpy.types.Node):
     """Convert a point group to a primitive group (or primitive group to point group)"""
-    bl_idname = "APR_SOP_grouppromote"
+    bl_idname = "APR_GEO_grouppromote"
     bl_label = "Group Promote"
     bl_icon = "ARROW_LEFTRIGHT"
     CATEGORY = "Group"
@@ -1198,9 +1198,9 @@ class APR_SOP_grouppromote(APR_Node, bpy.types.Node):
 
 
 # --------------------------------------------------------------------- 18. Exploded View
-class APR_SOP_explodedview(APR_Node, bpy.types.Node):
+class APR_GEO_explodedview(APR_Node, bpy.types.Node):
     """Push connected or named geometry pieces outward from their center to inspect fractures and assemblies"""
-    bl_idname = "APR_SOP_explodedview"
+    bl_idname = "APR_GEO_explodedview"
     bl_label = "Exploded View"
     bl_icon = "MOD_EXPLODE"
     CATEGORY = "Utility"
@@ -1253,9 +1253,9 @@ class APR_SOP_explodedview(APR_Node, bpy.types.Node):
 
 
 CLASSES = (
-    APR_SOP_polybevel, APR_SOP_polyreduce, APR_SOP_polyfill, APR_SOP_polybridge, APR_SOP_divide,
-    APR_SOP_convertline, APR_SOP_convexhull, APR_SOP_twist, APR_SOP_lattice,
-    APR_SOP_attribnoise, APR_SOP_attribcopy, APR_SOP_orientalongcurve,
-    APR_SOP_curve, APR_SOP_platonic, APR_SOP_scatteralign,
-    APR_SOP_groupcombine, APR_SOP_grouppromote, APR_SOP_explodedview,
+    APR_GEO_bevel, APR_GEO_reduce, APR_GEO_fillholes, APR_GEO_bridge, APR_GEO_divide,
+    APR_GEO_convertline, APR_GEO_convexhull, APR_GEO_twist, APR_GEO_lattice,
+    APR_GEO_attribnoise, APR_GEO_attribcopy, APR_GEO_orientalongcurve,
+    APR_GEO_curve, APR_GEO_platonic, APR_GEO_scatteralign,
+    APR_GEO_groupcombine, APR_GEO_grouppromote, APR_GEO_explodedview,
 )

@@ -1,4 +1,4 @@
-"""Generator SOPs: Box, Grid, Sphere, Tube, Torus, Circle, Line, Font."""
+"""Generator nodes: Box, Grid, Sphere, Tube, Torus, Circle, Line, Font."""
 
 import bpy
 import numpy as np
@@ -55,9 +55,9 @@ class _Gen(APR_Node):
     CATEGORY = "Generate"
 
 
-class APR_SOP_box(_Gen, bpy.types.Node):
+class APR_GEO_box(_Gen, bpy.types.Node):
     """Box primitive"""
-    bl_idname = "APR_SOP_box"
+    bl_idname = "APR_GEO_box"
     bl_label = "Box"
     bl_icon = "MESH_CUBE"
     PARAMS = (
@@ -101,9 +101,9 @@ class APR_SOP_box(_Gen, bpy.types.Node):
         return g
 
 
-class APR_SOP_grid(_Gen, bpy.types.Node):
+class APR_GEO_grid(_Gen, bpy.types.Node):
     """Grid of quads"""
-    bl_idname = "APR_SOP_grid"
+    bl_idname = "APR_GEO_grid"
     bl_label = "Grid"
     bl_icon = "MESH_GRID"
     PARAMS = (
@@ -174,9 +174,9 @@ def icosphere(freq):
     return V, F
 
 
-class APR_SOP_sphere(_Gen, bpy.types.Node):
+class APR_GEO_sphere(_Gen, bpy.types.Node):
     """Sphere primitive (polygon UV sphere or icosahedron)"""
-    bl_idname = "APR_SOP_sphere"
+    bl_idname = "APR_GEO_sphere"
     bl_label = "Sphere"
     bl_icon = "MESH_UVSPHERE"
     PARAMS = (
@@ -207,9 +207,9 @@ class APR_SOP_sphere(_Gen, bpy.types.Node):
         return Geo(P, prims)
 
 
-class APR_SOP_tube(_Gen, bpy.types.Node):
+class APR_GEO_tube(_Gen, bpy.types.Node):
     """Tube / cylinder / cone"""
-    bl_idname = "APR_SOP_tube"
+    bl_idname = "APR_GEO_tube"
     bl_label = "Tube"
     bl_icon = "MESH_CYLINDER"
     PARAMS = (
@@ -245,9 +245,9 @@ class APR_SOP_tube(_Gen, bpy.types.Node):
         return g
 
 
-class APR_SOP_torus(_Gen, bpy.types.Node):
+class APR_GEO_torus(_Gen, bpy.types.Node):
     """Torus"""
-    bl_idname = "APR_SOP_torus"
+    bl_idname = "APR_GEO_torus"
     bl_label = "Torus"
     bl_icon = "MESH_TORUS"
     PARAMS = (
@@ -277,9 +277,9 @@ class APR_SOP_torus(_Gen, bpy.types.Node):
         return Geo(_orient_axis(P, p["orient"]) + np.asarray(p["center"]), prims)
 
 
-class APR_SOP_circle(_Gen, bpy.types.Node):
+class APR_GEO_circle(_Gen, bpy.types.Node):
     """Circle or arc (polygon or open polyline)"""
-    bl_idname = "APR_SOP_circle"
+    bl_idname = "APR_GEO_circle"
     bl_label = "Circle"
     bl_icon = "MESH_CIRCLE"
     PARAMS = (
@@ -308,9 +308,9 @@ class APR_SOP_circle(_Gen, bpy.types.Node):
         return Geo(_orient_plane(P, p["orient"]) + np.asarray(p["center"]), [idx], closed=closed)
 
 
-class APR_SOP_line(_Gen, bpy.types.Node):
+class APR_GEO_line(_Gen, bpy.types.Node):
     """Polyline from an origin along a direction"""
-    bl_idname = "APR_SOP_line"
+    bl_idname = "APR_GEO_line"
     bl_label = "Line"
     bl_icon = "IPO_LINEAR"
     PARAMS = ("origin", "direction", "length", "points")
@@ -327,9 +327,9 @@ class APR_SOP_line(_Gen, bpy.types.Node):
         return Geo(P, [list(range(len(P)))], closed=False)
 
 
-class APR_SOP_font(_Gen, bpy.types.Node):
+class APR_GEO_font(_Gen, bpy.types.Node):
     """Text as polygons (Blender text engine)"""
-    bl_idname = "APR_SOP_font"
+    bl_idname = "APR_GEO_font"
     bl_label = "Font"
     bl_icon = "FONT_DATA"
     PARAMS = ("text", "font_size", "extrude", "align", "resolution", "center")
@@ -348,5 +348,5 @@ class APR_SOP_font(_Gen, bpy.types.Node):
         return g
 
 
-CLASSES = (APR_SOP_box, APR_SOP_grid, APR_SOP_sphere, APR_SOP_tube, APR_SOP_torus, APR_SOP_circle, APR_SOP_line,
-           APR_SOP_font)
+CLASSES = (APR_GEO_box, APR_GEO_grid, APR_GEO_sphere, APR_GEO_tube, APR_GEO_torus, APR_GEO_circle, APR_GEO_line,
+           APR_GEO_font)

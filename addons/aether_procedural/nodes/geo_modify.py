@@ -1,5 +1,5 @@
-"""Modify / polygon / deform SOPs: PolyExtrude, Subdivide, Fuse, Normal, Facet, Reverse, Clean, Mountain, Resample,
-Sweep, PolyWire, Smooth, Peak, Bend."""
+"""Modify / polygon / deform nodes: Extrude, Subdivide, Fuse, Normal, Facet, Reverse, Clean, Noise Displace, Resample,
+Sweep, Wire, Smooth, Inflate, Bend."""
 
 import math
 
@@ -10,7 +10,7 @@ from .. import noise as NZ
 from .. import params as PR
 from ..geo import Geo, parse_group
 from ..trees import APR_Node
-from .sop_core import group_points
+from .geo_core import group_points
 
 
 def _nrm(v):
@@ -21,7 +21,7 @@ def prim_sel(g, pattern):
     return parse_group(g, pattern, "prim") if (pattern or "").strip() else np.ones(g.nprims, bool)
 
 
-# --------------------------------------------------------------------- PolyExtrude
+# --------------------------------------------------------------------- Extrude
 def poly_extrude(g, fmask, dist, inset=0.0, divs=1, individual=False, front=True, back=False, side=True,
                  front_group="extrudeFront", side_group="extrudeSide", twist=0.0):
     sizes = g.sizes()
@@ -132,10 +132,10 @@ def poly_extrude(g, fmask, dist, inset=0.0, divs=1, individual=False, front=True
     return out
 
 
-class APR_SOP_polyextrude(APR_Node, bpy.types.Node):
+class APR_GEO_extrude(APR_Node, bpy.types.Node):
     """Extrude faces along their normals (connected regions or individual faces), with inset and divisions"""
-    bl_idname = "APR_SOP_polyextrude"
-    bl_label = "PolyExtrude"
+    bl_idname = "APR_GEO_extrude"
+    bl_label = "Extrude"
     bl_icon = "MOD_SOLIDIFY"
     CATEGORY = "Polygon"
     PARAMS = (
@@ -164,9 +164,9 @@ class APR_SOP_polyextrude(APR_Node, bpy.types.Node):
 
 
 # --------------------------------------------------------------------- Subdivide (Blender Subsurf on a carrier)
-class APR_SOP_subdivide(APR_Node, bpy.types.Node):
+class APR_GEO_subdivide(APR_Node, bpy.types.Node):
     """Catmull-Clark or simple subdivision (OpenSubdiv, via Blender's Subdivision Surface)"""
-    bl_idname = "APR_SOP_subdivide"
+    bl_idname = "APR_GEO_subdivide"
     bl_label = "Subdivide"
     bl_icon = "MOD_SUBSURF"
     CATEGORY = "Polygon"
@@ -279,9 +279,9 @@ def remove_degenerate(g, area_eps=0.0):
     return out
 
 
-class APR_SOP_fuse(APR_Node, bpy.types.Node):
+class APR_GEO_fuse(APR_Node, bpy.types.Node):
     """Merge points closer than a distance (consolidate), or snap them to a grid"""
-    bl_idname = "APR_SOP_fuse"
+    bl_idname = "APR_GEO_fuse"
     bl_label = "Fuse"
     bl_icon = "AUTOMERGE_OFF"
     CATEGORY = "Polygon"
@@ -320,9 +320,9 @@ class APR_SOP_fuse(APR_Node, bpy.types.Node):
         return out
 
 
-class APR_SOP_clean(APR_Node, bpy.types.Node):
+class APR_GEO_clean(APR_Node, bpy.types.Node):
     """Tidy geometry: fuse duplicates, drop degenerate and duplicate prims, remove unused points"""
-    bl_idname = "APR_SOP_clean"
+    bl_idname = "APR_GEO_clean"
     bl_label = "Clean"
     bl_icon = "BRUSH_DATA"
     CATEGORY = "Polygon"
@@ -386,9 +386,9 @@ def vertex_normals(g, cusp_deg=60.0, weight="AREA"):
     return out.astype(np.float32)
 
 
-class APR_SOP_normal(APR_Node, bpy.types.Node):
+class APR_GEO_normal(APR_Node, bpy.types.Node):
     """Compute normals on points, vertices (with cusp angle) or primitives"""
-    bl_idname = "APR_SOP_normal"
+    bl_idname = "APR_GEO_normal"
     bl_label = "Normal"
     bl_icon = "NORMALS_VERTEX"
     CATEGORY = "Polygon"
@@ -427,9 +427,9 @@ class APR_SOP_normal(APR_Node, bpy.types.Node):
         return g
 
 
-class APR_SOP_facet(APR_Node, bpy.types.Node):
+class APR_GEO_facet(APR_Node, bpy.types.Node):
     """Unique or consolidate points and make faceted (flat) or smooth normals"""
-    bl_idname = "APR_SOP_facet"
+    bl_idname = "APR_GEO_facet"
     bl_label = "Facet"
     bl_icon = "MESH_ICOSPHERE"
     CATEGORY = "Polygon"
@@ -458,9 +458,9 @@ class APR_SOP_facet(APR_Node, bpy.types.Node):
         return g
 
 
-class APR_SOP_reverse(APR_Node, bpy.types.Node):
+class APR_GEO_reverse(APR_Node, bpy.types.Node):
     """Reverse primitive winding (flips facing)"""
-    bl_idname = "APR_SOP_reverse"
+    bl_idname = "APR_GEO_reverse"
     bl_label = "Reverse"
     bl_icon = "ARROW_LEFTRIGHT"
     CATEGORY = "Polygon"
@@ -487,11 +487,11 @@ class APR_SOP_reverse(APR_Node, bpy.types.Node):
         return out
 
 
-# --------------------------------------------------------------------- Mountain / Peak / Smooth
-class APR_SOP_mountain(APR_Node, bpy.types.Node):
+# --------------------------------------------------------------------- Noise Displace / Inflate / Smooth
+class APR_GEO_noisedisplace(APR_Node, bpy.types.Node):
     """Fractal noise displacement along normals (or noise on any attribute)"""
-    bl_idname = "APR_SOP_mountain"
-    bl_label = "Mountain"
+    bl_idname = "APR_GEO_noisedisplace"
+    bl_label = "Noise Displace"
     bl_icon = "RNDCURVE"
     CATEGORY = "Deform"
     PARAMS = (
@@ -554,10 +554,10 @@ class APR_SOP_mountain(APR_Node, bpy.types.Node):
         return g
 
 
-class APR_SOP_peak(APR_Node, bpy.types.Node):
+class APR_GEO_inflate(APR_Node, bpy.types.Node):
     """Move points along their normals"""
-    bl_idname = "APR_SOP_peak"
-    bl_label = "Peak"
+    bl_idname = "APR_GEO_inflate"
+    bl_label = "Inflate"
     bl_icon = "MOD_DISPLACE"
     CATEGORY = "Deform"
     PARAMS = ("group", "distance")
@@ -600,9 +600,9 @@ def boundary_points(g):
     return m
 
 
-class APR_SOP_smooth(APR_Node, bpy.types.Node):
+class APR_GEO_smooth(APR_Node, bpy.types.Node):
     """Laplacian / Taubin smoothing of P (or any numeric point attribute)"""
-    bl_idname = "APR_SOP_smooth"
+    bl_idname = "APR_GEO_smooth"
     bl_label = "Smooth"
     bl_icon = "MOD_SMOOTH"
     CATEGORY = "Deform"
@@ -650,9 +650,9 @@ class APR_SOP_smooth(APR_Node, bpy.types.Node):
 
 
 # --------------------------------------------------------------------- Bend
-class APR_SOP_bend(APR_Node, bpy.types.Node):
+class APR_GEO_bend(APR_Node, bpy.types.Node):
     """Bend, twist and taper along a capture axis"""
-    bl_idname = "APR_SOP_bend"
+    bl_idname = "APR_GEO_bend"
     bl_label = "Bend"
     bl_icon = "MOD_SIMPLEDEFORM"
     CATEGORY = "Deform"
@@ -779,9 +779,9 @@ def resample(g, sel, length=0.1, use_length=True, segments=10, curveu=True):
     return out
 
 
-class APR_SOP_resample(APR_Node, bpy.types.Node):
+class APR_GEO_resample(APR_Node, bpy.types.Node):
     """Resample curves and polygon outlines into even segments"""
-    bl_idname = "APR_SOP_resample"
+    bl_idname = "APR_GEO_resample"
     bl_label = "Resample"
     bl_icon = "CURVE_PATH"
     CATEGORY = "Modify"
@@ -804,7 +804,7 @@ class APR_SOP_resample(APR_Node, bpy.types.Node):
         return resample(g, prim_sel(g, p["group"]), p["length"], p["use_length"], p["segments"], p["curveu"])
 
 
-# --------------------------------------------------------------------- Sweep / PolyWire
+# --------------------------------------------------------------------- Sweep / Wire
 def curve_frames(Q, closed, Nattr=None, upattr=None):
     m = len(Q)
     if m < 2:
@@ -933,9 +933,9 @@ SECTIONS = [("ROUND", "Round Tube", ""), ("SQUARE", "Square Tube", ""), ("RIBBON
             ("INPUT", "Second Input", "Cross-section from input 2 (its XY plane)")]
 
 
-class APR_SOP_sweep(APR_Node, bpy.types.Node):
+class APR_GEO_sweep(APR_Node, bpy.types.Node):
     """Sweep a cross-section along curves (built-in tube/square/ribbon or input 2)"""
-    bl_idname = "APR_SOP_sweep"
+    bl_idname = "APR_GEO_sweep"
     bl_label = "Sweep"
     bl_icon = "MOD_SCREW"
     CATEGORY = "Modify"
@@ -978,10 +978,10 @@ class APR_SOP_sweep(APR_Node, bpy.types.Node):
         return sweep(g, sec, closed, p["scale"], p["twist"], p["end_caps"], p["uv"], prim_sel(g, p["group"]))
 
 
-class APR_SOP_polywire(APR_Node, bpy.types.Node):
+class APR_GEO_wire(APR_Node, bpy.types.Node):
     """Build round tubes around curves and polygon outlines"""
-    bl_idname = "APR_SOP_polywire"
-    bl_label = "PolyWire"
+    bl_idname = "APR_GEO_wire"
+    bl_label = "Wire"
     bl_icon = "MOD_WIREFRAME"
     CATEGORY = "Modify"
     PARAMS = ("radius", "divisions", "edges", "end_caps")
@@ -1004,6 +1004,6 @@ class APR_SOP_polywire(APR_Node, bpy.types.Node):
         return sweep(c, sec, closed, 1.0, 0.0, p["end_caps"], True)
 
 
-CLASSES = (APR_SOP_polyextrude, APR_SOP_subdivide, APR_SOP_fuse, APR_SOP_clean, APR_SOP_normal, APR_SOP_facet,
-           APR_SOP_reverse, APR_SOP_mountain, APR_SOP_peak, APR_SOP_smooth, APR_SOP_bend, APR_SOP_resample,
-           APR_SOP_sweep, APR_SOP_polywire)
+CLASSES = (APR_GEO_extrude, APR_GEO_subdivide, APR_GEO_fuse, APR_GEO_clean, APR_GEO_normal, APR_GEO_facet,
+           APR_GEO_reverse, APR_GEO_noisedisplace, APR_GEO_inflate, APR_GEO_smooth, APR_GEO_bend, APR_GEO_resample,
+           APR_GEO_sweep, APR_GEO_wire)

@@ -1,4 +1,4 @@
-"""Aether Script (AX) snippets compiled to vectorized numpy (Attribute Wrangle, Group Expression, @-group patterns).
+"""Aether Script (AX) snippets compiled to vectorized numpy (Attribute Script, Group Expression, @-group patterns).
 
 Every value is either a Python constant, a per-element array (n,) / (n, k), or a constant row (1, k).
 Control flow (if / for / while / foreach) runs on masks, so a snippet is executed once for all elements.
@@ -119,7 +119,7 @@ class Translator:
         if k == "id" and v == "while":
             return self.s_while()
         if k == "id" and v in ("break", "continue", "return"):
-            raise ScriptError(f"line {ln}: '{v}' is not supported in Aether wrangles (use if blocks instead)")
+            raise ScriptError(f"line {ln}: '{v}' is not supported in Aether scripts (use if blocks instead)")
         self.simple()
         self.expect(";")
 

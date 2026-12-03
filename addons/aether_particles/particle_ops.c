@@ -1,4 +1,4 @@
-/* Aether Particles: POP-style particle operators.
+/* Aether Particles: particle operators.
  * Particles are SoA float arrays: P (3n), V (3n), plus per-particle mass factor and seed.
  * Forces accumulate into V; integration, kill and emission happen in Python (numpy). */
 #include <math.h>

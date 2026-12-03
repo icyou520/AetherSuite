@@ -142,7 +142,7 @@ def flag_zones(region, n):
     x0, y0, x1, y1 = node_rect_region(region, n)
     w = FLAG_W * scale() * min(1.0, max(0.6, view_zoom(region)))
     zones = {"flag_bypass": (x0 - w, y0, x0, y1)}
-    if "OBJ" in n.CONTEXTS:
+    if "SCENE" in n.CONTEXTS:
         return {"flag_display": (x1, y0, x1 + w, y1)}
     zones["flag_template"] = (x1, y0, x1 + w, y1)
     zones["flag_render"] = (x1 + w, y0, x1 + 2 * w, y1)

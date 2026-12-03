@@ -1,5 +1,5 @@
-"""Aether Sims & Shader Bridge SOPs: Sim Mask Export (procedural attributes -> Aether Cloth/Weaver/Fracture/Smoke
-vertex-group masks) and Shader Attribute (auto-wires Cycles/EEVEE Principled BSDF to SOP attributes)."""
+"""Aether Sims & Shader Bridge nodes: Sim Mask Export (procedural attributes -> Aether Cloth/Weaver/Fracture/Smoke
+vertex-group masks) and Shader Attribute (auto-wires Cycles/EEVEE Principled BSDF to geometry attributes)."""
 
 import bpy
 import numpy as np
@@ -11,9 +11,9 @@ from ..trees import APR_Node
 
 
 # --------------------------------------------------------------------- 1. Sim Mask Export
-class APR_SOP_simmask(APR_Node, bpy.types.Node):
+class APR_GEO_simmask(APR_Node, bpy.types.Node):
     """Export any procedural point attribute or group as a 0..1 Vertex Group mask for Aether Cloth (pin/tear), Weaver, Fracture (glue), and Smoke (emit)"""
-    bl_idname = "APR_SOP_simmask"
+    bl_idname = "APR_GEO_simmask"
     bl_label = "Sim Mask Export"
     bl_icon = "GROUP_VERTEX"
     CATEGORY = "Aether"
@@ -37,13 +37,13 @@ class APR_SOP_simmask(APR_Node, bpy.types.Node):
     invert: PR.B("Invert", False, desc="Invert the 0..1 mask weights (1 - weight)")
     mask_role: PR.E(
         "Sim Role",
-        [("pin", "Pin (Cloth / Weaver)", "Export vertex group 'pin' (auto-detected by DOP Sim Object for Aether Cloth & Weaver)"),
+        [("pin", "Pin (Cloth / Weaver)", "Export vertex group 'pin' (auto-detected by Sim Object for Aether Cloth & Weaver)"),
          ("tear", "Tear Weakness (Cloth)", "Export vertex group 'tear' for cloth tearing masks"),
          ("glue", "Glue Strength (Fracture)", "Export vertex group 'glue' for Aether Fracture bonds"),
          ("emit", "Emission Mask (Smoke / Particles)", "Export vertex group 'emit' for emission density masks"),
          ("CUSTOM", "Custom Vertex Group", "Export under the Custom Name entered below")],
         "pin",
-        desc="Target simulation mask role and vertex group name written onto output & DOP sim meshes",
+        desc="Target simulation mask role and vertex group name written onto output & simulation meshes",
     )
     custom_name: PR.S("Custom Name", "sim_mask", desc="Vertex group name used when Sim Role is Custom Vertex Group")
     preview_cd: PR.B("Preview as Cd", False, desc="Tint vertex colors (`Cd`) with the exported mask so you can inspect it in the viewport")
@@ -87,7 +87,7 @@ class APR_SOP_simmask(APR_Node, bpy.types.Node):
         out.point[attr_key] = w
         out.point[vg_name] = w
 
-        # Register into detail["apr_vgroups"] so meshio.write_vertex_groups & DOP Sim Object export it
+        # Register into detail["apr_vgroups"] so meshio.write_vertex_groups & Sim Object export it
         existing = []
         if "apr_vgroups" in out.detail:
             existing = [str(x) for x in np.asarray(out.detail["apr_vgroups"], object).reshape(-1).tolist()]
@@ -104,7 +104,7 @@ class APR_SOP_simmask(APR_Node, bpy.types.Node):
 # --------------------------------------------------------------------- 2. Shader Attribute Auto-Bridge
 def build_attribute_material(mat_name, color_attr="Cd", roughness_attr="", emission_attr="",
                              metallic_attr="", emission_strength=2.0, base_roughness=0.45):
-    """Create or update a Cycles/EEVEE Principled BSDF material wired to procedural SOP mesh attributes."""
+    """Create or update a Cycles/EEVEE Principled BSDF material wired to procedural mesh attributes."""
     mat = bpy.data.materials.get(mat_name) or bpy.data.materials.new(name=mat_name)
     mat.use_nodes = True
     nt = mat.node_tree
@@ -165,9 +165,9 @@ def build_attribute_material(mat_name, color_attr="Cd", roughness_attr="", emiss
     return mat
 
 
-class APR_SOP_shaderattrib(APR_Node, bpy.types.Node):
-    """Auto-build and assign a Cycles/EEVEE Principled BSDF shader wired to SOP attributes (Cd, flow, sediment, curvature, mask, etc.)"""
-    bl_idname = "APR_SOP_shaderattrib"
+class APR_GEO_shaderattrib(APR_Node, bpy.types.Node):
+    """Auto-build and assign a Cycles/EEVEE Principled BSDF shader wired to geometry attributes (Cd, flow, sediment, curvature, mask, etc.)"""
+    bl_idname = "APR_GEO_shaderattrib"
     bl_label = "Shader Attribute"
     bl_icon = "NODE_MATERIAL"
     CATEGORY = "Aether"
@@ -204,7 +204,7 @@ class APR_SOP_shaderattrib(APR_Node, bpy.types.Node):
 
 
 class APR_OT_wire_shader_attrs(bpy.types.Operator):
-    """Auto-wire a Cycles/EEVEE material to the active SOP node's cooked attributes (Cd, flow, curvature, etc.)"""
+    """Auto-wire a Cycles/EEVEE material to the active geometry node's cooked attributes (Cd, flow, curvature, etc.)"""
     bl_idname = "aether_procedural.wire_shader_attrs"
     bl_label = "Auto-Wire Shader Attributes"
     bl_options = {"UNDO"}
@@ -233,7 +233,7 @@ class APR_OT_wire_shader_attrs(bpy.types.Operator):
             elif "curvature" in g.point:
                 rough_attr = "curvature"
         mat = build_attribute_material(f"APR_{n.name}_Mat", color_attr=color_attr, roughness_attr=rough_attr)
-        if n.bl_idname == "APR_SOP_material" and hasattr(n, "material1"):
+        if n.bl_idname == "APR_GEO_material" and hasattr(n, "material1"):
             n.material1 = mat
         C.schedule(tree)
         self.report({"INFO"}, f"Wired material '{mat.name}' to attribute '{color_attr}'")
@@ -241,7 +241,7 @@ class APR_OT_wire_shader_attrs(bpy.types.Operator):
 
 
 CLASSES = (
-    APR_SOP_simmask,
-    APR_SOP_shaderattrib,
+    APR_GEO_simmask,
+    APR_GEO_shaderattrib,
     APR_OT_wire_shader_attrs,
 )
