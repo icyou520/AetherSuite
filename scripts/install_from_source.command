@@ -51,6 +51,11 @@ mods = [
 for m in mods:
     try: addon_utils.enable(m, default_set=True, persistent=True)
     except Exception as e: print('WARN:', m, e)
+import importlib.util
+for old in ('aether_vellum', 'aether_mograph'):
+    if importlib.util.find_spec(old) is None:
+        while bpy.context.preferences.addons.get(old) is not None:
+            bpy.context.preferences.addons.remove(bpy.context.preferences.addons[old])
 bpy.ops.wm.save_userpref()
 " >/dev/null 2>&1 || true
 fi

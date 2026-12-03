@@ -1,7 +1,7 @@
 bl_info = {
     "name": "Aether Procedural",
     "author": "Aether",
-    "version": (1, 1, 0),
+    "version": (1, 2, 0),
     "blender": (5, 0, 0),
     "location": "Aether Procedural workspace / Node Editor > Aether Procedural",
     "description": "Node-based procedural networks: scene, geometry and dynamics nodes, auto-cook, flags, "
