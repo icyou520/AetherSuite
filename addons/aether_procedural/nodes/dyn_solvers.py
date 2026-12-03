@@ -349,13 +349,54 @@ def _domain(job, objs, pad=0.35):
     return job.box_object(lo, hi, "domain"), True
 
 
+class APR_DYN_mpm_material(APR_Node, bpy.types.Node):
+    """Per-object MPM material: Sim Objects wired through this node get its material, output and melting settings
+    instead of the solver's, so snow, jelly, mud and melting solids can share one Aether MPM solve"""
+    bl_idname = "APR_DYN_mpm_material"
+    bl_label = "MPM Material"
+    bl_icon = "MATERIAL"
+    CONTEXTS = ("DYN",)
+    CATEGORY = "Aether Solvers"
+    SOCKET = DATA
+    INPUTS = ("Objects",)
+    OUTPUTS = ("Output",)
+    MULTI = True
+    IS_MERGE = True
+    IS_MPM_MATERIAL = True
+    PARAMS = ("material", "output", "viscosity", "stiffness", "density",
+              ("Heat", ("temperature", "melt", "melt_point", "melt_width", "liquid_viscosity", "conductivity")))
+    material: PR.E("Material", MPM_MATERIALS, default="SNOW", desc="MPM continuum material model for these objects")
+    output: PR.E("Output", ["AUTO", "MESH", "SURFACE", "POINTS"], desc="Output representation for these objects")
+    viscosity: PR.F("Viscosity Override (Pa·s)", 0.0, min=0.0, smax=50.0, desc="Replace the material's viscosity (0 = material default)")
+    stiffness: PR.F("Stiffness (Pa)", 0.0, min=0.0, smax=5.0e6,
+                    desc="Young's modulus override (packed snow ~1 MPa holds a tall snowman); 0 keeps the material's. "
+                         "Stiffer needs more substeps")
+    density: PR.F("Density (kg/m³)", 0.0, min=0.0, smax=10000.0, desc="Mass density override; 0 keeps the material's")
+    temperature: PR.F("Start Temperature", -1.0, min=-1.0, max=1.0,
+                      desc="0 cold, 0.5 melting point, 1 hot; -1 keeps the material's default")
+    melt: PR.E("Melts", _TRISTATE, desc="Solid when cold, liquid above the melting point")
+    melt_point: PR.F("Melting Point", 0.5, min=0.0, max=1.0, desc="Temperature where the solid turns liquid")
+    melt_width: PR.F("Melt Range", 0.1, min=0.01, max=0.5, desc="Temperature band over which it goes from solid to runny")
+    liquid_viscosity: PR.F("Melted Viscosity", 0.0, min=0.0, smax=50.0, desc="Viscosity once melted (0 keeps the material's)")
+    conductivity: PR.F("Heat Pickup", 0.0, min=0.0, smax=10.0, desc="How fast it takes on the surrounding temperature (0 keeps the material's)")
+
+    def parm_visible(self, name):
+        if name in ("melt_point", "melt_width", "liquid_viscosity"):
+            return self.melt != "OFF"
+        return True
+
+
 class APR_DYN_aether_mpm(_Solver, bpy.types.Node):
     """Aether MPM: snow, sand, mud, honey, jelly, metal ... (material point method on the GPU)"""
     bl_idname = "APR_DYN_aether_mpm"
     bl_label = "Aether MPM Solver"
     bl_icon = "MOD_PARTICLES"
     ADDON = "aether_mpm"
-    PARAMS = ("material", "output", "resolution", "particle_density", "viscosity", "gravity", "use_gpu")
+    PARAMS = ("material", "output", "resolution", "particle_density", "viscosity", "gravity", "use_gpu",
+              ("Air", ("air_temperature", "air_cooling")))
+    air_temperature: PR.F("Air Temperature", 0.3, min=0.0, max=1.0,
+                          desc="0.5 is the melting point: warm air melts materials that melt, cold air hardens them")
+    air_cooling: PR.F("Air Heat Transfer", 1.0, min=0.0, smax=10.0, desc="How fast surfaces take on the air temperature")
     material: PR.E("Material", MPM_MATERIALS, desc="MPM continuum material model (Snow, Sand, Jelly, Mud, Honey, Lava, Metal, etc.)")
     viscosity: PR.F("Viscosity Override (Pa·s)", 0.0, min=0.0, smax=50.0, desc="Replace the material's viscosity (0 = material default). Higher values slump slower but take more substeps")
     output: PR.E("Output", ["AUTO", "MESH", "SURFACE", "POINTS"], desc="Output representation: deformed input mesh, reconstructed fluid surface, or raw particles")
@@ -372,15 +413,37 @@ class APR_DYN_aether_mpm(_Solver, bpy.types.Node):
         s.quality = "PREVIEW"
         s.resolution, s.particle_density = p["resolution"], p["particle_density"]
         s.gravity, s.use_gpu = p["gravity"], p["use_gpu"]
+        _set(s, "air_temperature", p["air_temperature"])
+        _set(s, "air_cooling", p["air_cooling"])
         dom, _auto = _domain(job, objs)
         dom.aether_mpm.role = "DOMAIN"
+        mats = material_map(self, "IS_MPM_MATERIAL")
+        ctx0 = C.Ctx(job.user_scene, job.start)
         for o in _role(objs, "BODY", "EMITTER"):
             a = o.ob.aether_mpm
             a.role = "MATERIAL" if o.role == "BODY" else "EMITTER"
-            a.material = p["material"]
-            if p["viscosity"] > 0.0:
-                a.viscosity = p["viscosity"]
-            a.output = p["output"]
+            m = mats.get(o.node.name)
+            mp = m.eval_params(ctx0) if m is not None else None
+            src = mp if mp is not None else p
+            a.material = src["material"]
+            if src["viscosity"] > 0.0:
+                a.viscosity = src["viscosity"]
+            a.output = src["output"]
+            if mp is not None:
+                if mp["stiffness"] > 0.0:
+                    a.youngs = mp["stiffness"]
+                if mp["density"] > 0.0:
+                    a.density = mp["density"]
+                if mp["temperature"] >= 0.0:
+                    a.temperature = mp["temperature"]
+                if mp["melt"] != "PRESET":
+                    a.use_melt = mp["melt"] == "ON"
+                if mp["melt"] == "ON":
+                    a.melt_point, a.melt_width = mp["melt_point"], mp["melt_width"]
+                if mp["liquid_viscosity"] > 0.0:
+                    a.liquid_viscosity = mp["liquid_viscosity"]
+                if mp["conductivity"] > 0.0:
+                    a.conductivity = mp["conductivity"]
             a.velocity = o.velocity
             if o.role == "EMITTER":
                 a.emit_start, a.emit_end = job.start, job.end
@@ -513,8 +576,20 @@ class APR_DYN_aether_smoke(_Solver, bpy.types.Node):
     bl_label = "Aether Smoke Solver"
     bl_icon = "OUTLINER_OB_VOLUME"
     ADDON = "aether_smoke"
-    PARAMS = ("preset", "quality", "substeps", ("Import", ("threshold", "max_points")))
+    PARAMS = ("preset", "quality", "substeps",
+              ("Overrides (0 = keep preset)", ("emit_density", "emit_fuel", "emit_temp_c", "lifetime", "use_wind", "wind")),
+              ("Import", ("output", "threshold", "max_points")))
     preset: PR.E("Preset", SMOKE_PRESETS, desc="Smoke/fire physical preset controlling buoyancy, heat, combustion, and turbulence")
+    emit_density: PR.F("Smoke Amount", 0.0, min=0.0, smax=25.0, desc="Smoke density emitted per second; 0 keeps the preset")
+    emit_fuel: PR.F("Fuel Amount", 0.0, min=0.0, smax=20.0, desc="Fuel emitted (more fuel = taller flames); 0 keeps the preset")
+    emit_temp_c: PR.F("Source Temperature (°C)", 0.0, min=0.0, smax=2000.0, desc="Emitter temperature; 0 keeps the preset")
+    lifetime: PR.F("Smoke Lifetime (s)", 0.0, min=0.0, smax=30.0, desc="How long smoke lingers before dissipating; 0 keeps the preset")
+    use_wind: PR.B("Override Wind", False, desc="Replace the preset's wind")
+    wind: PR.V("Wind (m/s)", (0.0, 0.0, 0.0), subtype="VELOCITY", desc="Steady wind pushing the plume")
+    output: PR.E("Output", [("VOLUME", "Volume + Points", "Keep the VDB frames in the cache: the Geometry container "
+                                                         "renders them as a Volume (density, flame); points for preview"),
+                            ("POINTS", "Points Only", "Density points only (VDBs are discarded after the bake)")],
+                 desc="How the smoke comes back from the bake")
     quality: PR.E("Resolution", [("64", "64", ""), ("96", "96", ""), ("128", "128", ""), ("160", "160", ""),
                                  ("200", "200", ""), ("256", "256", "")], desc="Voxel resolution along the longest smoke domain axis")
     substeps: PR.I("Substeps", 1, min=1, max=6, desc="Simulation substeps per frame for fast-moving plumes or explosions")
@@ -528,6 +603,12 @@ class APR_DYN_aether_smoke(_Solver, bpy.types.Node):
         s.preset_id = p["preset"]
         s.quality = p["quality"]
         s.substeps = p["substeps"]
+        for k, attr in (("emit_density", "emit_density"), ("emit_fuel", "emit_fuel"), ("emit_temp_c", "emit_temp_c"),
+                        ("lifetime", "lifetime_sec")):
+            if p[k] > 0.0:
+                _set(s, attr, p[k])
+        if p["use_wind"]:
+            _set(s, "wind", tuple(p["wind"]))
         s.frame_start, s.frame_end = max(1, job.start), job.end
         ems = _role(objs, "EMITTER", "BODY")
         if not ems:
@@ -545,7 +626,16 @@ class APR_DYN_aether_smoke(_Solver, bpy.types.Node):
         for o in _role(objs, "COLLIDER"):
             c = s.colliders.add()
             c.obj = o.ob
-        cache = os.path.join(job.workdir, "smoke")
+        keep = p["output"] == "VOLUME"
+        if keep:
+            cache = os.path.join(job.dynnet.folder(C.Ctx(job.user_scene, job.start)), "smoke_vdb",
+                                 "".join(c if c.isalnum() else "_" for c in self.name))
+            if os.path.isdir(cache):
+                for fn in os.listdir(cache):
+                    if fn.endswith(".vdb"):
+                        os.remove(os.path.join(cache, fn))
+        else:
+            cache = os.path.join(job.workdir, "smoke")
         os.makedirs(cache, exist_ok=True)
         s.cache_dir = cache
         mod._run_simulation(bpy.context, s, jump_hero_frame=False)
@@ -561,7 +651,12 @@ class APR_DYN_aether_smoke(_Solver, bpy.types.Node):
             path = os.path.join(cache, f"smoke_{f:04d}.vdb")
             if not os.path.isfile(path):
                 return None
-            return _vdb_points(path, vox, origin, np.array(e.matrix_world), thr, cap)
+            M = np.array(e.matrix_world)
+            g = _vdb_points(path, vox, origin, M, thr, cap)
+            if keep and g is not None and g.npoints:
+                g.detail["vdb_file"] = np.array([path], object)
+                g.detail["vdb_matrix"] = M.astype(np.float64).reshape(-1)
+            return g
         return [(vol, sampler)]
 
 
@@ -1109,7 +1204,7 @@ class APR_DYN_liveparticles(_Solver, bpy.types.Node):
         return res
 
 
-CLASSES = (APR_DYN_aether_cloth, APR_DYN_aether_weaver, APR_DYN_weaver_material, APR_DYN_aether_softbody, APR_DYN_aether_mpm,
+CLASSES = (APR_DYN_aether_cloth, APR_DYN_aether_weaver, APR_DYN_weaver_material, APR_DYN_aether_softbody, APR_DYN_mpm_material, APR_DYN_aether_mpm,
            APR_DYN_aether_fluids, APR_DYN_aether_particles, APR_DYN_aether_smoke, APR_DYN_aether_fracture,
            APR_DYN_rigidbody, APR_DYN_cloth, APR_DYN_particles, APR_DYN_fluid,
            APR_DYN_gravity, APR_DYN_wind, APR_DYN_drag, APR_DYN_particlescript, APR_DYN_constraint, APR_DYN_liveparticles)

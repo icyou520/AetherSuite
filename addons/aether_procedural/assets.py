@@ -17,7 +17,7 @@ PRESET_DIR = os.path.join(BASE_DIR, "presets")
 
 _SKIP_PROPS = {"name", "label", "location", "width", "height", "color", "use_custom_color", "mute", "hide",
                "select", "parent", "show_options", "show_preview", "show_texture", "child", "exprs", "spares",
-               "ramps", "spare_index", "out_object", "out_render", "flag_display", "flag_render", "flag_bypass",
+               "ramps", "spare_index", "out_object", "out_render", "out_volume", "flag_display", "flag_render", "flag_bypass",
                "flag_template"}
 
 

@@ -137,6 +137,23 @@ def smooth(vol, iterations=2, strength=0.5):
     return Volume.from_dense(arr, lo, vol.voxel_size, bg, name=vol.name, kind=vol.kind)
 
 
+def _widen_band(vol, width):
+    """Rebuild an SDF so its narrow band reaches at least `width` world units on both sides."""
+    if float(vol.grid.background) >= width or vol.active_voxels == 0:
+        return vol
+    pts, tris, quads = vol.grid.convertToPolygons(0.0, 0.0)
+    if not len(pts):
+        return vol
+    kw = {"transform": vol.grid.transform, "halfWidth": width / vol.voxel_size + 1.5}
+    if len(tris):
+        kw["triangles"] = np.ascontiguousarray(tris, np.int32)
+    if len(quads):
+        kw["quads"] = np.ascontiguousarray(quads, np.int32)
+    grid = _vdb.FloatGrid.createLevelSetFromPolygons(np.ascontiguousarray(pts, np.float32), **kw)
+    grid.name = vol.name
+    return Volume(grid, vol.name, "SDF", vol.voxel_size)
+
+
 def reshape(vol, mode="DILATE", offset=0.1):
     """Dilate, erode, close, or open an SDF volume by world offset."""
     if vol.kind != "SDF":
@@ -144,6 +161,8 @@ def reshape(vol, mode="DILATE", offset=0.1):
     off = float(offset)
     if abs(off) < 1e-7:
         return vol.copy()
+    if mode in ("DILATE", "ERODE"):
+        vol = _widen_band(vol, abs(off) + 2.0 * vol.voxel_size)
     pad = max(2, int(np.ceil(abs(off) / vol.voxel_size)) + 2)
     arr, lo = vol.to_dense(pad=pad)
     if not arr.size:

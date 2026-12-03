@@ -462,6 +462,81 @@ def _write_object(ob, g, key, objnode, p, ctx=None):
         ob.matrix_world = Matrix(M.tolist())
 
 
+def _detail_str(g, name):
+    v = g.detail.get(name)
+    if v is None:
+        return ""
+    v = np.asarray(v, object).reshape(-1)
+    return str(v[0]) if len(v) else ""
+
+
+def _volume_file(objnode, g, key, ctx):
+    """(path, local matrix) of the VDB to render for g: a file referenced by detail 'vdb_file' (e.g. a smoke
+    cache) or g's in-memory volumes written under $HIP/apr_cache/vol."""
+    path = _detail_str(g, "vdb_file")
+    if path:
+        M = g.detail.get("vdb_matrix")
+        M = np.asarray(M, np.float64).reshape(4, 4) if M is not None and np.asarray(M).size == 16 else np.eye(4)
+        return (path, M) if os.path.isfile(path) else (None, None)
+    if not g.volumes:
+        return None, None
+    from . import vdb as VDB
+    if not VDB.available():
+        return None, None
+    hip = getattr(ctx, "hip", None) or bpy.app.tempdir
+    folder = os.path.join(hip, "apr_cache", "vol", "".join(c if c.isalnum() else "_" for c in objnode.name))
+    os.makedirs(folder, exist_ok=True)
+    tag = hashlib.md5(repr(key).encode()).hexdigest()[:12]
+    path = os.path.join(folder, f"vol_{tag}.vdb")
+    if not os.path.isfile(path):
+        grids = []
+        for nm, v in g.volumes.items():
+            gr = v.grid.deepCopy()
+            gr.name = nm
+            grids.append(gr)
+        VDB._vdb.write(path, grids=grids)
+    return path, np.eye(4)
+
+
+def _write_volume(objnode, g, key, ctx, p, show, render):
+    """Drive the container's companion Volume object from g (hidden when g carries no volume)."""
+    ob = getattr(objnode, "out_volume", None)
+    if ob is not None:
+        try:
+            ob.name
+        except ReferenceError:
+            ob = None
+    path, Mloc = _volume_file(objnode, g, key, ctx) if g is not None else (None, None)
+    if path is None:
+        if ob is not None:
+            ob.hide_render = True
+            ob.hide_viewport = True
+        return
+    if ob is None:
+        vd = bpy.data.volumes.new(objnode.name + ".volume")
+        ob = bpy.data.objects.new(objnode.name + ".volume", vd)
+        ob["apr_managed"] = True
+        objnode.out_volume = ob
+    col = _collection(ctx.scene, COLLECTION)
+    if ob.name not in col.objects:
+        col.objects.link(ob)
+    vd = ob.data
+    if bpy.path.abspath(vd.filepath) != path:
+        vd.filepath = path
+        vd.sequence_mode = "CLIP"
+        vd.is_sequence = False
+    mname = _detail_str(g, "volume_material")
+    mat = bpy.data.materials.get(mname) if mname else p.get("material")
+    if mat is not None and (not vd.materials or vd.materials[0] != mat):
+        vd.materials.clear()
+        vd.materials.append(mat)
+    M = np.array(objnode.world_matrix(ctx, p) if hasattr(objnode, "world_matrix") else objnode.matrix(p)) @ Mloc
+    if not np.allclose(np.array(ob.matrix_world), M, atol=1e-7):
+        ob.matrix_world = Matrix(M.tolist())
+    ob.hide_viewport = not show
+    ob.hide_render = not render
+
+
 def cook_objnode(objnode, ctx):
     tree = objnode.child
     if tree is None:
@@ -484,6 +559,8 @@ def cook_objnode(objnode, ctx):
         rob.hide_render = False
         ob.hide_render = True
         _write_object(rob, rg, rk, objnode, p, ctx)
+        if hasattr(objnode, "out_volume"):
+            _write_volume(objnode, rg, rk, ctx, p, False, True)
     else:
         ob.hide_render = not objnode.flag_display
         rob = getattr(objnode, "out_render", None)
@@ -492,6 +569,8 @@ def cook_objnode(objnode, ctx):
                 rob.hide_render = True
             except ReferenceError:
                 pass
+        if hasattr(objnode, "out_volume"):
+            _write_volume(objnode, g, k, ctx, p, vis, vis)
     M = objnode.world_matrix(ctx, p) if hasattr(objnode, "world_matrix") else objnode.matrix(p)
     for n in tree.nodes:
         if getattr(n, "flag_template", False) and n != dn:

@@ -54,7 +54,7 @@ def _remove_managed(ob):
         if data is None or data.users:
             return
         for kind, coll in ((bpy.types.Mesh, bpy.data.meshes), (bpy.types.Camera, bpy.data.cameras),
-                           (bpy.types.Light, bpy.data.lights)):
+                           (bpy.types.Light, bpy.data.lights), (bpy.types.Volume, bpy.data.volumes)):
             if isinstance(data, kind):
                 coll.remove(data)
                 return
@@ -73,6 +73,7 @@ class APR_SCN_geo(_ObjNode, APR_Node, bpy.types.Node):
     material: PR.M("Material", desc="Material applied to the whole object (Material node assigns per primitive)")
     out_object: PointerProperty(type=bpy.types.Object, description="Managed Blender output object driven by this Geometry container")
     out_render: PointerProperty(type=bpy.types.Object, description="Managed Blender render-flag object when Render flag differs from Display flag")
+    out_volume: PointerProperty(type=bpy.types.Object, description="Managed Blender Volume object rendering the output's VDB volumes")
 
     def on_init(self):
         self.flag_display = True
@@ -80,10 +81,11 @@ class APR_SCN_geo(_ObjNode, APR_Node, bpy.types.Node):
     def on_copy(self, node):
         self.out_object = None
         self.out_render = None
+        self.out_volume = None
         self.flag_display = True
 
     def on_free(self):
-        for attr in ("out_object", "out_render"):
+        for attr in ("out_object", "out_render", "out_volume"):
             _remove_managed(getattr(self, attr, None))
 
     def is_empty(self):

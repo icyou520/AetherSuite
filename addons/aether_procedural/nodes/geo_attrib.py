@@ -609,6 +609,8 @@ class APR_GEO_material(APR_Node, bpy.types.Node):
             mi[m] = mats.index(mat.name)
         g.detail["materials"] = np.array(mats, object)
         g.prim["material_index"] = mi.astype(np.int32)
+        if p["material1"] is not None and (g.volumes or "vdb_file" in g.detail):
+            g.detail["volume_material"] = np.array([p["material1"].name], object)
         return g
 
 

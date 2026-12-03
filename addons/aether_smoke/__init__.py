@@ -1287,7 +1287,7 @@ def _run_simulation(context, s, jump_hero_frame: bool = True):
     t0 = time.perf_counter()
     proc = subprocess.run(
         [sys.executable, worker_py, job_path],
-        capture_output=True, text=True, timeout=120,
+        capture_output=True, text=True, timeout=max(600, n_frames * 30),
     )
     if proc.returncode != 0:
         raise RuntimeError(proc.stderr.strip() or proc.stdout.strip() or f"Worker exit {proc.returncode}")

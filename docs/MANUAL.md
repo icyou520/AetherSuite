@@ -163,6 +163,14 @@ After installing (via the one-click `Install_Aether_Suite.command` from Releases
 #### Mixed materials in Aether Procedural
 Inside a `Dynamics Network`, route each `Sim Object` through a **`Weaver Material`** node before the `Aether Weaver Solver`. Each Weaver Material picks its own preset (Cloth, Jelly, Sand, Goo, ...) plus optional overrides (0 keeps the preset value), so different objects can be cloth, soft body, grains and fluid in one coupled solve. Objects without a Weaver Material use the solver's own Type/Preset. Sim Object velocities are applied as the initial motion, and the solver's **Time Scale** slows simulated time per frame (0.4 = 40% speed).
 
+#### MPM Material, melting and air temperature
+`Aether MPM Solver` works the same way with the **`MPM Material`** node: each object gets its own material (Wet Snow, Rubber, Honey, ...), output (Mesh / Surface / Points) and optional overrides: Stiffness (Young's modulus; Wet Snow needs ~1 MPa to stand under its own weight), Density, starting Temperature, Melting (on/off, point, width, liquid viscosity) and Heat Pickup. The solver's **Air** group sets the air temperature (0.5 is the melting point) and how fast the air heats or cools surfaces. Surface output carries a per-point `temperature` attribute for shading (e.g. dry snow to wet slush). Heat reaches the interior through the grid, so melt speed depends on resolution and on the densest material in the solve: tune with a low-res bake.
+
+#### Smoke and fire volumes
+`Aether Smoke Solver` exposes **Overrides** (emission density, fuel, temperature, smoke lifetime, wind; 0 keeps the preset) and an **Import** mode: *Volume* keeps the per-frame OpenVDB files (density + flame grids) in the dynamics cache and passes them downstream as a `vdb_file` detail; *Points* samples the grids into points. Use `Use Deforming Geometry` on the emitter Sim Object for moving emitters (burn fronts).
+
+A **Geometry container renders volumes**: when its output carries a `vdb_file` detail (or in-memory VDBs from `VDB from Polygons` etc.), it creates a companion Volume object next to its mesh. Put a `Material` node after the import to set the volume shader (Principled Volume reading the `density` and `flame` attributes). `Time Shift` with `$F + N` in front of a Dynamics Import gives a sim pre-roll.
+
 ---
 
 ### 2.7 Aether Softbody (Tetrahedral XPBD)
@@ -361,7 +369,7 @@ On startup, `aether_procedural` automatically installs an **`Aether Procedural`*
 | **Flow, Loops & Solvers** | `File`, `Time Shift`, `Subnetwork`, `Subnet Input`, `Block Begin`, `For-Each Loop`, `Prev Frame`, `Geometry Solver`, `Reset Geometry Solver` |
 | **Aether Fields & Shaders** | `Field Layer`, `Attribute from Field`, `Growth Geometry`, `Bake Field`, `Sim Mask Export`, `Shader Attribute`, `Auto-Wire Shader Attributes` |
 | **Blender & Tessera Bridges** | `Blender Modifier`, `Geometry Nodes`, `bmesh Op`, `Tessera Remesh`, `Remesh` |
-| **Dynamics & Aether Solvers** | `Dynamics Network`, `Dynamics Import`, `Sim Object`, `Static Object`, `File Cache`, `Bake Simulation`, `Aether Smoke Solver`, `Aether Fluids Solver`, `Aether MPM Solver`, `Aether Fracture Solver`, `Aether Cloth Solver`, `Aether Weaver Solver`, `Weaver Material`, `Aether Softbody Solver`, `Aether Particles Solver`, `Gravity Force`, `Particle Wind` |
+| **Dynamics & Aether Solvers** | `Dynamics Network`, `Dynamics Import`, `Sim Object`, `Static Object`, `File Cache`, `Bake Simulation`, `Aether Smoke Solver`, `Aether Fluids Solver`, `Aether MPM Solver`, `Aether Fracture Solver`, `Aether Cloth Solver`, `Aether Weaver Solver`, `Weaver Material`, `MPM Material`, `Aether Softbody Solver`, `Aether Particles Solver`, `Gravity Force`, `Particle Wind` |
 
 ---
 
