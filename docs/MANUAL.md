@@ -160,6 +160,9 @@ After installing (via the one-click `Install_Aether_Suite.command` from Releases
 2. The cloth hammock and thousands of granular sand particles solve together — the fabric sags realistically under the shifting weight of the sand pile.
 3. Try enabling **Tearing** or lowering hammock stitch strength to make the hammock rip open mid-pour and spill the sand!
 
+#### Mixed materials in Aether Procedural
+Inside a `Dynamics Network`, route each `Sim Object` through a **`Weaver Material`** node before the `Aether Weaver Solver`. Each Weaver Material picks its own preset (Cloth, Jelly, Sand, Goo, ...) plus optional overrides (0 keeps the preset value), so different objects can be cloth, soft body, grains and fluid in one coupled solve. Objects without a Weaver Material use the solver's own Type/Preset. Sim Object velocities are applied as the initial motion, and the solver's **Time Scale** slows simulated time per frame (0.4 = 40% speed).
+
 ---
 
 ### 2.7 Aether Softbody (Tetrahedral XPBD)
@@ -358,7 +361,7 @@ On startup, `aether_procedural` automatically installs an **`Aether Procedural`*
 | **Flow, Loops & Solvers** | `File`, `Time Shift`, `Subnetwork`, `Subnet Input`, `Block Begin`, `For-Each Loop`, `Prev Frame`, `Geometry Solver`, `Reset Geometry Solver` |
 | **Aether Fields & Shaders** | `Field Layer`, `Attribute from Field`, `Growth Geometry`, `Bake Field`, `Sim Mask Export`, `Shader Attribute`, `Auto-Wire Shader Attributes` |
 | **Blender & Tessera Bridges** | `Blender Modifier`, `Geometry Nodes`, `bmesh Op`, `Tessera Remesh`, `Remesh` |
-| **Dynamics & Aether Solvers** | `Dynamics Network`, `Dynamics Import`, `Sim Object`, `Static Object`, `File Cache`, `Bake Simulation`, `Aether Smoke Solver`, `Aether Fluids Solver`, `Aether MPM Solver`, `Aether Fracture Solver`, `Aether Cloth Solver`, `Aether Weaver Solver`, `Aether Softbody Solver`, `Aether Particles Solver`, `Gravity Force`, `Particle Wind` |
+| **Dynamics & Aether Solvers** | `Dynamics Network`, `Dynamics Import`, `Sim Object`, `Static Object`, `File Cache`, `Bake Simulation`, `Aether Smoke Solver`, `Aether Fluids Solver`, `Aether MPM Solver`, `Aether Fracture Solver`, `Aether Cloth Solver`, `Aether Weaver Solver`, `Weaver Material`, `Aether Softbody Solver`, `Aether Particles Solver`, `Gravity Force`, `Particle Wind` |
 
 ---
 

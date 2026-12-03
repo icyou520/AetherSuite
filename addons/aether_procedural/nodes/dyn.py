@@ -93,6 +93,30 @@ def upstream(n, kinds=("object",)):
     return out
 
 
+def material_map(n, flag):
+    """{sim object node name: nearest upstream node carrying `flag`} for objects wired into n."""
+    out = {}
+    seen = set()
+
+    def _walk(cur, mat):
+        for s in range(len(cur.inputs)):
+            for src, _sock in C.input_nodes(cur, s):
+                key = (src.name, mat.name if mat is not None else "")
+                if key in seen:
+                    continue
+                seen.add(key)
+                if getattr(src, "flag_bypass", False):
+                    _walk(src, mat)
+                elif getattr(src, "IS_SIMOBJECT", False):
+                    out.setdefault(src.name, mat)
+                elif getattr(src, flag, False):
+                    _walk(src, src)
+                elif getattr(src, "IS_MERGE", False) or getattr(src, "IS_FORCE", False) or getattr(src, "IS_CONSTRAINT", False):
+                    _walk(src, mat)
+    _walk(n, None)
+    return out
+
+
 def forces_of(n):
     """Walk Data inputs and return all active Force & Constraint Dynamics nodes in upstream-to-downstream order."""
     out = []

@@ -17,7 +17,7 @@ from .. import meshio
 from .. import params as PR
 from ..geo import Geo
 from ..trees import APR_Node
-from .dyn import DATA, _enable_addon
+from .dyn import DATA, _enable_addon, material_map
 
 BUSY_MSG = "That add-on is already baking: let it finish first"
 
@@ -153,14 +153,66 @@ WEAVER_PRESETS = ["NONE", "CLOTH", "BALLOON", "BALLOON_POP", "PILLOW", "JELLY", 
                   "CRUMBLE", "BURN", "SHRINK_WRAP", "GOO", "WATER"]
 
 
+WEAVER_OVERRIDES = ("density", "thickness", "friction", "stretch", "bend", "strut_stiffness", "shape_stiffness",
+                    "obj_damping", "viscosity", "surface_tension", "cohesion", "inflation", "radius_var", "mass_scale")
+_TRISTATE = [("PRESET", "From Preset", "Keep the preset / Type default"), ("ON", "On", ""), ("OFF", "Off", "")]
+
+
+class APR_DYN_weaver_material(APR_Node, bpy.types.Node):
+    """Per-object Weaver material: Sim Objects wired through this node get its preset and overrides instead of the
+    solver's, so cloth, jelly, sand and goo can interact in one Aether Weaver solve"""
+    bl_idname = "APR_DYN_weaver_material"
+    bl_label = "Weaver Material"
+    bl_icon = "MATERIAL"
+    CONTEXTS = ("DYN",)
+    CATEGORY = "Aether Solvers"
+    SOCKET = DATA
+    INPUTS = ("Objects",)
+    OUTPUTS = ("Output",)
+    MULTI = True
+    IS_MERGE = True
+    IS_WEAVER_MATERIAL = True
+    PARAMS = ("preset", "kind",
+              ("Overrides (0 = keep preset)", WEAVER_OVERRIDES),
+              ("Behaviour", ("self_collision", "tear", "tear_strain")))
+    preset: PR.E("Preset", WEAVER_PRESETS, default="CLOTH", desc="Pre-tuned material for these objects (None = use Type)")
+    kind: PR.E("Type", WEAVER_KINDS, desc="Weaver constraint type when Preset is None")
+    density: PR.F("Density", 0.0, min=0.0, desc="Mass density (cloth: kg/m², volumes: kg/m³); 0 keeps the preset")
+    thickness: PR.F("Point Radius", 0.0, min=0.0, desc="Collision radius per particle / grain; 0 keeps the preset")
+    friction: PR.F("Friction", 0.0, min=0.0, max=2.0, desc="Contact friction; 0 keeps the preset")
+    stretch: PR.F("Stretch Stiffness", 0.0, min=0.0, desc="Edge stretch stiffness (N/m); 0 keeps the preset")
+    bend: PR.F("Bend Stiffness", 0.0, min=0.0, desc="Bending stiffness; 0 keeps the preset")
+    strut_stiffness: PR.F("Strut Stiffness", 0.0, min=0.0, desc="Soft body internal struts (N/m): lower = wobblier; 0 keeps the preset")
+    shape_stiffness: PR.F("Shape Match", 0.0, min=0.0, max=1.0, desc="Pull back toward the rest shape (jelly / rubber); 0 keeps the preset")
+    obj_damping: PR.F("Damping", 0.0, min=0.0, desc="Per-object velocity damping; 0 keeps the preset")
+    viscosity: PR.F("Viscosity", 0.0, min=0.0, max=1.0, desc="Fluid viscosity; 0 keeps the preset")
+    surface_tension: PR.F("Surface Tension", 0.0, min=0.0, desc="Fluid surface tension; 0 keeps the preset")
+    cohesion: PR.F("Cohesion", 0.0, min=0.0, max=1.0, desc="Grain clumping (wet sand); 0 keeps the preset")
+    inflation: PR.F("Inflation", 0.0, min=0.0, desc="Balloon / pillow pressure; 0 keeps the preset")
+    radius_var: PR.F("Size Variation", 0.0, min=0.0, max=0.8, desc="Random grain / droplet size variation; 0 keeps the preset")
+    mass_scale: PR.F("Collision Mass Scale", 0.0, min=0.0, desc="How hard these objects push others in contacts; 0 keeps the preset")
+    self_collision: PR.E("Self Collision", _TRISTATE, desc="Self collision for these objects")
+    tear: PR.E("Tearable", _TRISTATE, desc="Allow edges to tear when overstretched")
+    tear_strain: PR.F("Tear at Stretch", 0.0, min=0.0, desc="Stretch at which edges rip; 0 keeps the preset")
+
+    def parm_visible(self, name):
+        if name == "kind":
+            return self.preset == "NONE"
+        if name == "tear_strain":
+            return self.tear != "OFF"
+        return True
+
+
 class APR_DYN_aether_weaver(_Solver, bpy.types.Node):
     """Aether Weaver: unified XPBD for cloth, balloons, soft bodies, hair, grains and fluids"""
     bl_idname = "APR_DYN_aether_weaver"
     bl_label = "Aether Weaver Solver"
     bl_icon = "MOD_SOFT"
     ADDON = "aether_weaver"
-    PARAMS = ("kind", "preset", "substeps", "iterations", "gravity", ("Ground", ("use_ground", "ground_height")))
+    PARAMS = ("kind", "preset", "substeps", "iterations", "gravity", "time_scale",
+              ("Ground", ("use_ground", "ground_height")))
     kind: PR.E("Type", WEAVER_KINDS, desc="Weaver constraint type (Cloth, Balloon, Softbody, Hair, Grains, Rigid, or Fluid)")
+    time_scale: PR.F("Time Scale", 1.0, min=0.05, max=4.0, desc="Simulated time per frame (0.4 = slow motion at 40% speed)")
     preset: PR.E("Preset", WEAVER_PRESETS, desc="Pre-tuned material preset overriding Type and constraint stiffness")
     substeps: PR.I("Substeps", 6, min=1, max=64, desc="Solver substeps per frame (higher = stabler collisions and stiff constraints)")
     iterations: PR.I("Iterations", 12, min=1, max=100, desc="XPBD constraint iterations per substep")
@@ -176,11 +228,22 @@ class APR_DYN_aether_weaver(_Solver, bpy.types.Node):
         s.frame_start, s.frame_end = job.start, job.end
         s.substeps, s.iterations, s.gravity = p["substeps"], p["iterations"], p["gravity"]
         s.use_ground, s.ground_height = p["use_ground"], p["ground_height"]
-        pre = presets.OBJECT_PRESETS.get(p["preset"]) if p["preset"] != "NONE" else None
+        _set(s, "time_scale", p["time_scale"])
+        mats = material_map(self, "IS_WEAVER_MATERIAL")
+        ctx0 = C.Ctx(job.user_scene, job.start)
+        mat_params = {}
         for o in _role(objs, "BODY"):
+            m = mats.get(o.node.name)
+            mp = None
+            if m is not None:
+                if m.name not in mat_params:
+                    mat_params[m.name] = m.eval_params(ctx0)
+                mp = mat_params[m.name]
+            src = mp if mp is not None else p
+            pre = presets.OBJECT_PRESETS.get(src["preset"]) if src["preset"] != "NONE" else None
             it = s.objects.add()
             it.object, it.name = o.ob, o.name
-            it.kind = pre[2] if pre else p["kind"]
+            it.kind = pre[2] if pre else src["kind"]
             if pre:
                 for k, v in pre[3].items():
                     _set(it, k, v)
@@ -190,10 +253,29 @@ class APR_DYN_aether_weaver(_Solver, bpy.types.Node):
                         cur = getattr(s, k, None)
                         if isinstance(cur, (int, float)) and cur < v:
                             _set(s, k, v)
+            if mp is not None:
+                for k in WEAVER_OVERRIDES:
+                    if mp[k] > 0.0:
+                        _set(it, k, mp[k])
+                if mp["self_collision"] != "PRESET":
+                    _set(it, "self_collision", mp["self_collision"] == "ON")
+                if mp["tear"] != "PRESET":
+                    _set(it, "use_tear", mp["tear"] == "ON")
+                if mp["tear_strain"] > 0.0:
+                    _set(it, "tear_strain", mp["tear_strain"])
             it.pin_group = o.pin_group
             _set(it, "render_thickness", 0.0)
             _set(it, "smooth", False)
             _field(it, o)
+            if any(o.velocity) and not o.animated:
+                # Weaver takes start velocity from the object's motion over the first frame (Inherit Motion)
+                fps = job.tmp.render.fps / job.tmp.render.fps_base
+                o.ob.location = (0.0, 0.0, 0.0)
+                o.ob.keyframe_insert("location", frame=job.start)
+                o.ob.location = tuple(v * s.time_scale / fps for v in o.velocity)
+                o.ob.keyframe_insert("location", frame=job.start + 1)
+                o.ob.location = (0.0, 0.0, 0.0)
+                _set(it, "inherit_motion", True)
         for o in _role(objs, "COLLIDER"):
             c = s.colliders.add()
             c.object, c.name = o.ob, o.name
@@ -1027,7 +1109,7 @@ class APR_DYN_liveparticles(_Solver, bpy.types.Node):
         return res
 
 
-CLASSES = (APR_DYN_aether_cloth, APR_DYN_aether_weaver, APR_DYN_aether_softbody, APR_DYN_aether_mpm,
+CLASSES = (APR_DYN_aether_cloth, APR_DYN_aether_weaver, APR_DYN_weaver_material, APR_DYN_aether_softbody, APR_DYN_aether_mpm,
            APR_DYN_aether_fluids, APR_DYN_aether_particles, APR_DYN_aether_smoke, APR_DYN_aether_fracture,
            APR_DYN_rigidbody, APR_DYN_cloth, APR_DYN_particles, APR_DYN_fluid,
            APR_DYN_gravity, APR_DYN_wind, APR_DYN_drag, APR_DYN_particlescript, APR_DYN_constraint, APR_DYN_liveparticles)
