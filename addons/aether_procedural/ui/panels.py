@@ -46,7 +46,8 @@ class APR_PT_parameters(bpy.types.Panel):
 
     @classmethod
     def poll(cls, context):
-        return active_network(context)[1] is not None
+        from .spreadsheet import is_sheet_pane
+        return active_network(context)[1] is not None and not is_sheet_pane(context)
 
     def draw(self, context):
         draw_parameters(self.layout, context)
@@ -154,21 +155,20 @@ def node_header(self, context):
             seg = nt.apr_path if nt else "/scene"
         op = row.operator("aether_procedural.jump_path", text=seg, depress=(idx == len(sp.path) - 1))
         op.depth = idx + 1
-    row = lay.row(align=True)
-    row.operator("aether_procedural.pane_tab", text="Network", depress=True).ui_type = TREE
-    row.operator("aether_procedural.pane_tab", text="Spreadsheet").ui_type = "SPREADSHEET"
     auto = cook.STATE["auto_cook"]
     row = lay.row(align=True)
     row.alert = (not auto) and cook.STATE["dirty"]
     row.operator("aether_procedural.toggle_autocook", text="Auto" if auto else "Manual",
                  icon="PLAY" if auto else "PAUSE", depress=auto)
     row.operator("aether_procedural.recook", text="", icon="FILE_REFRESH")
-    lay.prop(context.scene, "apr_show_perf", text="", icon="TIME")
-    lay.prop(context.scene, "apr_node_tooltips", text="", icon="QUESTION")
-    lay.prop(context.scene, "apr_show_dep_lines", text="", icon="CON_TRACKTO")
-    lay.operator("aether_procedural.spreadsheet_popup", text="", icon="SPREADSHEET")
+    row = lay.row(align=True)
+    row.operator("aether_procedural.spreadsheet_pane", text="", icon="SPREADSHEET")
+    row.popover("APR_PT_performance", text="", icon="TIME")
+    row = lay.row(align=True)
+    row.prop(context.scene, "apr_node_tooltips", text="", icon="QUESTION")
+    row.prop(context.scene, "apr_show_dep_lines", text="", icon="CON_TRACKTO")
+    row.operator("aether_procedural.layout", text="", icon="SNAP_GRID")
     lay.menu("APR_MT_starter_rigs", text="Rigs", icon="PRESET")
-    lay.operator("aether_procedural.layout", text="", icon="SNAP_GRID")
 
 
 def spreadsheet_header(self, context):

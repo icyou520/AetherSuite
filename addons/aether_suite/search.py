@@ -4,6 +4,7 @@ The index is discovered at runtime from the registered classes, so new controls 
 Picking a result pins it under the search field (editable / clickable right there) and focuses its panel,
 hiding the other Aether panels until "Show All"."""
 
+import sys
 import time
 
 import bpy
@@ -232,10 +233,35 @@ class AS_SearchPin(bpy.types.PropertyGroup):
     key: StringProperty(description="Identifier of a pinned Aether Search shortcut")
 
 
+_view_items = []
+
+
+def _view_enum(self, context):
+    global _view_items
+    items = [("ALL", "All Tools", "Show every Aether panel", "COLLAPSEMENU", 0)]
+    for tool in TOOL_LABEL:
+        if tool in ("suite", "tessera", "bridge", "bakes") or f"aether_{tool}" not in sys.modules:
+            continue
+        items.append((tool, TOOL_LABEL[tool], f"Show only the {TOOL_LABEL[tool]} panel",
+                      ui_icon.icon(tool), len(items)))
+    _view_items = items
+    return items
+
+
+def _view_get(self):
+    return next((it[4] for it in _view_items if it[0] == self.focus), 0)
+
+
+def _view_set(self, value):
+    self.focus = next((it[0] for it in _view_items if it[4] == value and it[0] != "ALL"), "")
+
+
 class AS_SearchState(bpy.types.PropertyGroup):
     query: StringProperty(name="Search", search=_search, update=_query_changed, options={"SKIP_SAVE"},
                           description="Find any setting, option or action in the Aether add-ons")
     focus: StringProperty(name="Focus", description="Tool whose panel is shown alone")
+    view: EnumProperty(name="Show", items=_view_enum, get=_view_get, set=_view_set,
+                       description="Show every Aether panel, or just one tool's")
     focus_on_pick: BoolProperty(name="Focus Panel on Pick", default=True,
                                 description="Picking a result hides the other Aether panels until Show All")
     pins: CollectionProperty(type=AS_SearchPin)
@@ -342,16 +368,23 @@ class AS_PT_search(bpy.types.Panel):
     def draw(self, context):
         lay = self.layout
         s = context.window_manager.aether_search
-        row = lay.row(align=True)
+        if not _view_items:
+            _view_enum(s, context)
+        col = lay.column(align=True)
+        row = col.row(align=True)
+        row.scale_y = 1.2
+        if s.focus and s.focus not in [it[0] for it in _view_items[1:]]:
+            row.label(text=f"Showing {TOOL_LABEL.get(s.focus, s.focus)} only", **tool_icon(s.focus))
+        else:
+            row.prop(s, "view", text="")
+        if s.focus:
+            row.operator("aether_suite.search_focus", text="", icon="X").tool = ""
+        row = col.row(align=True)
         try:
             row.prop(s, "query", text="", icon="VIEWZOOM", placeholder="Search Aether…")
         except TypeError:
             row.prop(s, "query", text="", icon="VIEWZOOM")
         row.prop(s, "focus_on_pick", text="", icon="ZOOM_SELECTED" if s.focus_on_pick else "ZOOM_PREVIOUS")
-        if s.focus:
-            r = lay.row(align=True)
-            r.label(text=f"Showing {TOOL_LABEL.get(s.focus, s.focus)} only", **tool_icon(s.focus))
-            r.operator("aether_suite.search_focus", text="Show All", icon="X").tool = ""
         if s.pins:
             if not _cache["by_key"]:
                 build(context)

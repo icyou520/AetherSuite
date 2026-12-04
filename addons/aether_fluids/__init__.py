@@ -513,149 +513,137 @@ class AFL_PT_fluids(bpy.types.Panel):
         L = self.layout
         s = context.scene.aether_fluids
         if s.baking:
-            box = L.box()
-            box.progress(factor=s.progress, text=f"Baking {int(s.progress * 100)}%")
-            box.operator("aether_fluids.stop", icon="CANCEL")
+            preset_ui.baking(L, s.progress, "aether_fluids.stop")
             return
+        preset_ui.sim_bar(L, "aether_fluids.simulate", "aether_fluids.clear", s,
+                          frames=("frame_start", "frame_end"), stats=s.last_stats)
         preset_ui.object_presets(L, "aether_fluids.object_preset",
                                  [(k, v[0]) for k, v in presets.OBJECT_PRESETS.items()],
                                  preset_apply.selected_meshes(context))
-        qol.draw(L, context, QOL)
-        preset_ui.scene_presets(L, "aether_fluids.preset", [(k, v[0]) for k, v in presets.PRESETS.items()])
 
-        box = L.box()
-        box.label(text="Objects", icon="OBJECT_DATA")
-        grid = box.grid_flow(columns=2, align=True)
-        for role, label, icon in (("DOMAIN", "Domain", "CUBE"), ("FLUID", "Liquid", "MOD_FLUIDSIM"),
-                                  ("EMITTER", "Emitter", "OUTLINER_OB_FORCE_FIELD"),
-                                  ("MELT", "Meltable", "FREEZE"),
-                                  ("COLLIDER", "Collider", "MOD_PHYSICS")):
-            grid.operator("aether_fluids.make", text=label, icon=icon).role = role
-        grid.operator("aether_fluids.make", text="Remove", icon="X").role = "NONE"
-        ob = context.active_object
-        if ob is not None and ob.type == "MESH" and ob.aether_fluid.role != "NONE":
-            p = ob.aether_fluid
-            col = box.column(align=True)
-            col.prop(p, "role")
-            if p.role in ("FLUID", "EMITTER", "MELT"):
-                col.prop(p, "velocity")
-                if p.role != "MELT":
-                    col.prop(p, "inherit_motion", icon="ANIM")
-                if s.use_melting:
-                    col.prop(p, "temperature")
-            if p.role == "FLUID":
-                col.separator()
-                col.prop(p, "use_waves", toggle=True, icon="MOD_OCEAN")
-                if p.use_waves:
+        body = preset_ui.section(L, "aether_fluids_objects", "Objects", "OBJECT_DATA")
+        if body is not None:
+            grid = body.grid_flow(row_major=True, columns=2, align=True, even_columns=True)
+            for role, label, icon in (("DOMAIN", "Domain", "CUBE"), ("FLUID", "Liquid", "MOD_FLUIDSIM"),
+                                      ("EMITTER", "Emitter", "OUTLINER_OB_FORCE_FIELD"),
+                                      ("MELT", "Meltable", "FREEZE"),
+                                      ("COLLIDER", "Collider", "MOD_PHYSICS")):
+                grid.operator("aether_fluids.make", text=label, icon=icon).role = role
+            grid.operator("aether_fluids.make", text="Remove", icon="X").role = "NONE"
+            ob = context.active_object
+            if ob is None or ob.type != "MESH" or ob.aether_fluid.role == "NONE":
+                preset_ui.hint(body, "Select a mesh and give it a role")
+            else:
+                p = ob.aether_fluid
+                col = body.box().column()
+                col.use_property_split = True
+                col.use_property_decorate = False
+                col.label(text=ob.name, icon="OBJECT_DATA")
+                col.prop(p, "role")
+                if p.role in ("FLUID", "EMITTER", "MELT"):
+                    col.prop(p, "velocity")
+                    if p.role != "MELT":
+                        col.prop(p, "inherit_motion")
+                    if s.use_melting:
+                        col.prop(p, "temperature")
+                if p.role == "EMITTER":
                     sub = col.column(align=True)
-                    sub.prop(p, "wave_height")
-                    sub.prop(p, "wave_length")
-                    sub.prop(p, "wave_angle")
-                    sub.prop(p, "wave_spread")
-                    sub.prop(p, "wave_count")
-                    sub.prop(p, "wave_chop")
-                    sub.prop(p, "wave_seed")
-                    row = sub.row(align=True)
-                    row.prop(p, "wave_maker", toggle=True)
-                    row.prop(p, "wave_absorb", toggle=True)
-            if p.role == "EMITTER":
-                row = col.row(align=True)
-                row.prop(p, "emit_start")
-                row.prop(p, "emit_end")
-            if p.role in ("FLUID", "EMITTER", "MELT") and fieldmask.has_field(ob):
-                fbox = box.box()
-                fieldmask.draw_picker(fbox, p, ob)
-                fbox.prop(p, "use_field")
-                col = box.column(align=True)
-            if p.role == "COLLIDER" and s.use_melting:
-                row = col.row(align=True)
-                row.prop(p, "heater", toggle=True, icon="LIGHT_SUN")
-                sub = row.row()
-                sub.active = p.heater
-                sub.prop(p, "heat_temperature")
+                    sub.prop(p, "emit_start", text="Emit Start")
+                    sub.prop(p, "emit_end", text="End")
+                if p.role in ("FLUID", "EMITTER", "MELT") and fieldmask.has_field(ob):
+                    fieldmask.draw_picker(col, p, ob)
+                    col.prop(p, "use_field")
+                if p.role == "COLLIDER" and s.use_melting:
+                    col.prop(p, "heater")
+                    sub = col.column()
+                    sub.active = p.heater
+                    sub.prop(p, "heat_temperature")
+                if p.role == "FLUID":
+                    col.prop(p, "use_waves")
+                    if p.use_waves:
+                        sub = col.column(align=True)
+                        sub.prop(p, "wave_height")
+                        sub.prop(p, "wave_length")
+                        sub.prop(p, "wave_angle")
+                        sub.prop(p, "wave_spread")
+                        sub.prop(p, "wave_count")
+                        sub.prop(p, "wave_chop")
+                        sub.prop(p, "wave_seed")
+                        col.prop(p, "wave_maker")
+                        col.prop(p, "wave_absorb")
 
-        box = L.box()
-        box.label(text="Liquid", icon="MATFLUID")
-        box.prop(s, "liquid", text="")
-        box.prop(s, "viscosity")
-        box.prop(s, "use_melting", icon="FREEZE")
-        if s.use_melting:
-            col = box.column(align=True)
-            col.prop(s, "air_temperature")
-            col.prop(s, "air_coupling")
-            col.prop(s, "heat_spread")
-            col.prop(s, "melt_softness")
-            col.prop(s, "solid_viscosity")
-        info = bake.grid_info(context.scene)
+        col = preset_ui.section_split(L, "aether_fluids_liquid", "Liquid", "MATFLUID")
+        if col is not None:
+            col.prop(s, "liquid")
+            col.prop(s, "viscosity")
+            col.prop(s, "use_melting")
+            if s.use_melting:
+                sub = col.column(align=True)
+                sub.prop(s, "air_temperature")
+                sub.prop(s, "air_coupling")
+                sub.prop(s, "heat_spread")
+                sub.prop(s, "melt_softness")
+                sub.prop(s, "solid_viscosity")
 
-        box = L.box()
-        box.label(text="Solver", icon="PHYSICS")
-        box.prop(s, "quality")
-        box.prop(s, "resolution")
-        if info:
-            lo, hi, dx, dims = info
-            box.label(text=f"Grid {dims[0]}×{dims[1]}×{dims[2]} · cell {dx * 100:.1f} cm", icon="MESH_GRID")
-        else:
-            box.label(text="No domain: select a box, press Domain", icon="ERROR")
-        row = box.row(align=True)
-        row.prop(s, "frame_start")
-        row.prop(s, "frame_end")
-        col = box.column(align=True)
-        col.prop(s, "flip_ratio")
-        col.prop(s, "gravity")
-        col.prop(s, "cfl")
-        row = col.row(align=True)
-        row.prop(s, "min_substeps", text="Min")
-        row.prop(s, "max_substeps", text="Max Substeps")
-        box.label(text="Open Sides")
-        row = box.row(align=True)
-        for k in ("open_nx", "open_px", "open_ny", "open_py", "open_nz", "open_pz"):
-            row.prop(s, k, toggle=True)
+        col = preset_ui.section_split(L, "aether_fluids_solver", "Solver", "PHYSICS")
+        if col is not None:
+            info = bake.grid_info(context.scene)
+            col.prop(s, "resolution")
+            col.prop(s, "flip_ratio")
+            if info:
+                lo, hi, dx, dims = info
+                preset_ui.hint(col, f"Grid {dims[0]}×{dims[1]}×{dims[2]} · cell {dx * 100:.1f} cm", "MESH_GRID")
+            else:
+                col.label(text="No domain: select a box, press Domain", icon="ERROR")
+        col = preset_ui.section_split(L, "aether_fluids_advanced", "Steps & Boundaries", "PREFERENCES", closed=True)
+        if col is not None:
+            col.prop(s, "gravity")
+            col.prop(s, "cfl")
+            sub = col.column(align=True)
+            sub.prop(s, "min_substeps", text="Substeps Min")
+            sub.prop(s, "max_substeps", text="Max")
+            row = col.row(heading="Open Sides", align=True)
+            for k in ("open_nx", "open_px", "open_ny", "open_py", "open_nz", "open_pz"):
+                row.prop(s, k, toggle=True)
+        col = preset_ui.section_split(L, "aether_fluids_surface", "Surface", "MOD_FLUIDSIM", closed=True)
+        if col is not None:
+            col.prop(s, "surface_detail")
+            col.prop(s, "particle_radius")
+            col.prop(s, "surface_smoothing")
 
-        box = L.box()
-        box.label(text="Surface", icon="MOD_FLUIDSIM")
-        col = box.column(align=True)
-        col.prop(s, "surface_detail")
-        col.prop(s, "particle_radius")
-        col.prop(s, "surface_smoothing")
-
-        box = L.box()
-        row = box.row()
-        row.prop(s, "use_whitewater", icon="FORCE_TURBULENCE")
-        if s.use_whitewater:
-            col = box.column(align=True)
+        header, body = L.panel("aether_fluids_whitewater", default_closed=True)
+        header.prop(s, "use_whitewater", text="")
+        header.label(text="Whitewater", icon="FORCE_TURBULENCE")
+        if body is not None:
+            col = body.column()
+            col.use_property_split = True
+            col.use_property_decorate = False
+            col.active = s.use_whitewater
             col.prop(s, "ww_emission")
-            row = col.row(align=True)
-            row.prop(s, "ww_energy_min")
-            row.prop(s, "ww_energy_max")
-            row = col.row(align=True)
-            row.prop(s, "ww_trapped_air")
-            row.prop(s, "ww_crest")
+            sub = col.column(align=True)
+            sub.prop(s, "ww_energy_min", text="Energy Min")
+            sub.prop(s, "ww_energy_max", text="Max")
+            sub = col.column(align=True)
+            sub.prop(s, "ww_trapped_air")
+            sub.prop(s, "ww_crest")
             col.prop(s, "ww_lifetime")
             col.prop(s, "ww_foam_decay")
             col.prop(s, "ww_buoyancy")
-            row = col.row(align=True)
-            row.prop(s, "ww_bubble_drag")
-            row.prop(s, "ww_spray_drag")
+            sub = col.column(align=True)
+            sub.prop(s, "ww_bubble_drag")
+            sub.prop(s, "ww_spray_drag")
             col.prop(s, "ww_max")
-            box.label(text="Display Size")
-            row = box.row(align=True)
-            row.prop(s, "ww_size_spray")
-            row.prop(s, "ww_size_foam")
-            row.prop(s, "ww_size_bubble")
-            row = box.row(align=True)
+            sub = col.column(align=True)
+            sub.prop(s, "ww_size_spray", text="Size Spray")
+            sub.prop(s, "ww_size_foam", text="Foam")
+            sub.prop(s, "ww_size_bubble", text="Bubble")
+            row = col.row(heading="Show", align=True)
             row.prop(s, "ww_show_spray", toggle=True)
             row.prop(s, "ww_show_foam", toggle=True)
             row.prop(s, "ww_show_bubble", toggle=True)
 
-        row = L.row(align=True)
-        row.scale_y = 1.4
-        row.operator("aether_fluids.simulate", icon="PLAY")
-        row.operator("aether_fluids.clear", text="", icon="TRASH")
-        if s.last_stats:
-            col = L.column(align=True)
-            for part in s.last_stats.split(" · "):
-                col.label(text=part, icon="TIME" if part is s.last_stats.split(" · ")[0] else "BLANK1")
+        qol.draw(L, context, QOL)
+        preset_ui.scene_presets(L, "aether_fluids.preset", [(k, v[0]) for k, v in presets.PRESETS.items()])
 
 
 CLASSES = (AFL_ObjectSettings, AFL_SceneSettings, AFL_OT_make, AFL_OT_simulate, AFL_OT_stop, AFL_OT_clear,
@@ -677,9 +665,11 @@ def register():
     for h, fn in ((bpy.app.handlers.frame_change_pre, bake.frame_handler), (bpy.app.handlers.load_post, _on_load)):
         if fn not in h:
             h.append(fn)
+    preset_ui.register()
 
 
 def unregister():
+    preset_ui.unregister()
     ui_icon.unload()
     for h, fn in ((bpy.app.handlers.frame_change_pre, bake.frame_handler), (bpy.app.handlers.load_post, _on_load)):
         if fn in h:

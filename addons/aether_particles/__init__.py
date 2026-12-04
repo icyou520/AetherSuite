@@ -380,31 +380,14 @@ class AP_PT_main(bpy.types.Panel):
         L = self.layout
         s = context.scene.aether_particles
         if s.baking:
-            box = L.box()
-            box.progress(factor=s.progress, text=f"Baking {int(s.progress * 100)}%")
-            box.operator("aether_particles.stop", icon="CANCEL")
+            preset_ui.baking(L, s.progress, "aether_particles.stop")
             return
+        preset_ui.sim_bar(L, "aether_particles.simulate", "aether_particles.clear", s, quality=None,
+                          frames=("frame_start", "frame_end"), stats=s.last_stats)
         preset_ui.object_presets(L, "aether_particles.object_preset",
                                  [(k, v[0]) for k, v in presets.OBJECT_PRESETS.items()], _targets(context),
                                  need="Select an object to emit from")
-        qol.draw(L, context, QOL)
-        preset_ui.scene_presets(L, "aether_particles.preset", [(k, v[0]) for k, v in presets.PRESETS.items()])
-        col = L.column(align=True)
-        row = col.row(align=True)
-        row.prop(s, "frame_start")
-        row.prop(s, "frame_end")
-        row = col.row(align=True)
-        row.prop(s, "preroll")
-        row.prop(s, "substeps")
-        row = col.row(align=True)
-        row.prop(s, "seed")
-        row.prop(s, "max_particles", text="Max")
-        row = L.row(align=True)
-        row.scale_y = 1.4
-        row.operator("aether_particles.simulate", icon="PLAY")
-        row.operator("aether_particles.clear", text="", icon="TRASH")
-        if s.last_stats:
-            L.label(text=s.last_stats, icon="TIME")
+        qol.draw_alerts(L, context, QOL)
 
 
 class _Sub:
@@ -602,9 +585,28 @@ class AP_PT_render(_Sub, bpy.types.Panel):
             col.prop(s, "glow")
 
 
+class AP_PT_solver(_Sub, bpy.types.Panel):
+    bl_label = "Solver"
+    bl_options = {"DEFAULT_CLOSED"}
+
+    def draw(self, context):
+        s = context.scene.aether_particles
+        col = self.layout.column()
+        col.use_property_split = True
+        col.use_property_decorate = False
+        col.prop(s, "preroll")
+        col.prop(s, "substeps")
+        col.prop(s, "seed")
+        col.prop(s, "max_particles")
+
+
 CLASSES = props.CLASSES + (AP_UL_items, AP_OT_list, AP_MT_add_force, AP_OT_simulate, AP_OT_stop, AP_OT_clear,
                            AP_OT_object_preset, AP_OT_preset, AP_PT_main, AP_PT_sources, AP_PT_forces, AP_PT_collisions, AP_PT_events,
-                           AP_PT_render) + qol.classes(QOL)
+                           AP_PT_render, AP_PT_solver) \
+    + preset_ui.tail_panels("AP", "AP_PT_main", lambda c: not c.scene.aether_particles.baking,
+                            lambda L, c: qol.draw_body(L, c, QOL), "aether_particles.preset",
+                            lambda: [(k, v[0]) for k, v in presets.PRESETS.items()]) \
+    + qol.classes(QOL)
 
 
 @persistent
@@ -621,9 +623,11 @@ def register():
     for h, fn in ((bpy.app.handlers.frame_change_pre, bake.frame_handler), (bpy.app.handlers.load_post, _on_load)):
         if fn not in h:
             h.append(fn)
+    preset_ui.register()
 
 
 def unregister():
+    preset_ui.unregister()
     ui_icon.unload()
     for h, fn in ((bpy.app.handlers.frame_change_pre, bake.frame_handler), (bpy.app.handlers.load_post, _on_load)):
         if fn in h:

@@ -796,30 +796,45 @@ def bake_keys(context, cfg):
 
 # --------------------------------------------------------------------------- UI and operators
 
-def draw(layout, context, cfg):
-    header, body = layout.panel(f"{cfg.key}_aether_tools", default_closed=False)
-    header.label(text="Tools", icon="TOOL_SETTINGS")
-    if body is None:
-        return
+def draw_alerts(layout, context, cfg):
+    """Size and weight warnings for the active object (shown above the folded Tools section)."""
     p = cfg.prefix
-    box = body.box()
-    col = box.column(align=True)
     ob = context.active_object
     pid = applied(ob, cfg) if ob is not None else None
-    if pid is not None:
-        c = size_check(ob, cfg, pid)
+    c = size_check(ob, cfg, pid) if pid is not None else None
+    heavy = ob is not None and ob.type == "MESH" and len(ob.data.vertices) > HEAVY
+    if c is None and not heavy:
+        return
+    box = layout.box()
+    col = box.column(align=True)
+    if c is not None:
+        size, typ = c
+        col.label(text=f"{ob.name} is {size:.2f} m; a real {_label(cfg, pid).lower()} is ~{typ:g} m",
+                  icon="ERROR")
+        col.label(text=f"so it behaves like {'a giant' if size > typ else 'a tiny'} one", icon="BLANK1")
+        col.operator(f"{p}.real_size", text=f"Make Real Size ({typ:g} m)", icon="FULLSCREEN_EXIT"
+                     if size > typ else "FULLSCREEN_ENTER")
+    if heavy:
         if c is not None:
-            size, typ = c
-            col.label(text=f"{ob.name} is {size:.2f} m; a real {_label(cfg, pid).lower()} is ~{typ:g} m",
-                      icon="ERROR")
-            col.label(text=f"so it behaves like {'a giant' if size > typ else 'a tiny'} one", icon="BLANK1")
-            col.operator(f"{p}.real_size", text=f"Make Real Size ({typ:g} m)", icon="FULLSCREEN_EXIT"
-                         if size > typ else "FULLSCREEN_ENTER")
-        col.operator(f"{p}.remove_sim", text=f"Remove Sim from {ob.name}", icon="X")
-        col.separator()
-    if ob is not None and ob.type == "MESH" and len(ob.data.vertices) > HEAVY:
+            col.separator()
         col.label(text=f"{ob.name}: {len(ob.data.vertices):,} vertices sim slowly", icon="INFO")
         col.operator(f"{p}.make_lighter", text=f"Make Lighter (~{LIGHT:,})", icon="MOD_DECIM")
+
+
+def draw(layout, context, cfg, closed=True):
+    draw_alerts(layout, context, cfg)
+    header, body = layout.panel(f"{cfg.key}_aether_tools", default_closed=closed)
+    header.label(text="Tools", icon="TOOL_SETTINGS")
+    if body is not None:
+        draw_body(body, context, cfg)
+
+
+def draw_body(layout, context, cfg):
+    p = cfg.prefix
+    col = layout.box().column(align=True)
+    ob = context.active_object
+    if ob is not None and applied(ob, cfg) is not None:
+        col.operator(f"{p}.remove_sim", text=f"Remove Sim from {ob.name}", icon="X")
         col.separator()
     row = col.row(align=True)
     row.operator(f"{p}.check_scene", icon="VIEWZOOM")

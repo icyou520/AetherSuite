@@ -299,27 +299,13 @@ class AC_PT_main(bpy.types.Panel):
         L = self.layout
         s = context.scene.aether_cloth
         if s.baking:
-            box = L.box()
-            box.progress(factor=s.progress, text=f"Baking {int(s.progress * 100)}%")
-            box.operator("aether_cloth.stop", icon="CANCEL")
+            preset_ui.baking(L, s.progress, "aether_cloth.stop")
             return
+        preset_ui.sim_bar(L, "aether_cloth.simulate", "aether_cloth.clear", s, quality=None,
+                          frames=("frame_start", "frame_end"), stats=s.last_stats)
         preset_ui.object_presets(L, "aether_cloth.object_preset",
                                  [(k, v[0]) for k, v in presets.OBJECT_PRESETS.items()], _meshes(context))
-        qol.draw(L, context, QOL)
-        preset_ui.scene_presets(L, "aether_cloth.preset", [(k, v[0]) for k, v in presets.PRESETS.items()])
-        col = L.column(align=True)
-        row = col.row(align=True)
-        row.prop(s, "frame_start")
-        row.prop(s, "frame_end")
-        row = col.row(align=True)
-        row.prop(s, "substeps")
-        row.prop(s, "iterations")
-        row = L.row(align=True)
-        row.scale_y = 1.4
-        row.operator("aether_cloth.simulate", icon="PLAY")
-        row.operator("aether_cloth.clear", text="", icon="TRASH")
-        if s.last_stats:
-            L.label(text=s.last_stats, icon="TIME")
+        qol.draw_alerts(L, context, QOL)
 
 
 class _Sub:
@@ -462,6 +448,9 @@ class AC_PT_solver(_Sub, bpy.types.Panel):
     def draw(self, context):
         s = context.scene.aether_cloth
         col = self.layout.column(align=True)
+        col.prop(s, "substeps")
+        col.prop(s, "iterations")
+        col.separator()
         col.prop(s, "thickness")
         col.prop(s, "self_distance")
         col.prop(s, "max_tears")
@@ -469,6 +458,9 @@ class AC_PT_solver(_Sub, bpy.types.Panel):
 
 CLASSES = props.CLASSES + (AC_UL_items, AC_OT_list, AC_OT_simulate, AC_OT_stop, AC_OT_clear, AC_OT_object_preset, AC_OT_preset,
                            AC_PT_main, AC_PT_cloths, AC_PT_handles, AC_PT_colliders, AC_PT_forces, AC_PT_solver) \
+    + preset_ui.tail_panels("AC", "AC_PT_main", lambda c: not c.scene.aether_cloth.baking,
+                            lambda L, c: qol.draw_body(L, c, QOL), "aether_cloth.preset",
+                            lambda: [(k, v[0]) for k, v in presets.PRESETS.items()]) \
     + qol.classes(QOL)
 
 
@@ -486,9 +478,11 @@ def register():
     for h, fn in ((bpy.app.handlers.frame_change_pre, bake.frame_handler), (bpy.app.handlers.load_post, _on_load)):
         if fn not in h:
             h.append(fn)
+    preset_ui.register()
 
 
 def unregister():
+    preset_ui.unregister()
     ui_icon.unload()
     for h, fn in ((bpy.app.handlers.frame_change_pre, bake.frame_handler), (bpy.app.handlers.load_post, _on_load)):
         if fn in h:

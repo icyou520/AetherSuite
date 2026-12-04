@@ -316,27 +316,7 @@ class APR_MT_starter_rigs(bpy.types.Menu):
             lay.operator("aether_procedural.build_rig", text=title, icon="PRESET").rig_id = rid
 
 
-class APR_PT_starter_rigs(bpy.types.Panel):
-    """Browse and spawn one-click procedural and Aether Sim starter rigs"""
-    bl_space_type = "VIEW_3D"
-    bl_region_type = "UI"
-    bl_category = "Tool"
-    bl_label = "Aether Starter Rigs"
-    bl_options = {"DEFAULT_CLOSED"}
-    bl_order = 4
-
-    @classmethod
-    def poll(cls, context):
-        return panels.active_network(context)[1] is not None
-
-    def draw(self, context):
-        col = self.layout.column(align=True)
-        for rid, title, _desc in RIGS:
-            col.operator("aether_procedural.build_rig", text=title, icon="PRESET").rig_id = rid
-
-
 CLASSES = (
     APR_OT_build_rig,
     APR_MT_starter_rigs,
-    APR_PT_starter_rigs,
 )

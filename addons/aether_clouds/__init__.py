@@ -527,74 +527,74 @@ class ACL_PT_clouds(bpy.types.Panel):
         sc = context.scene.aether_clouds
         ob = context.active_object
 
-        items = [(p[0], p[1]) for p in presets.PRESETS]
-        preset_ui.object_presets(lay, "aether_clouds.object_preset", items, _clouds(context),
-                                 need="Select a cloud to restyle", title="Restyle Selected", default_closed=True)
-        preset_ui.scene_presets(lay, "aether_clouds.new_preset", items, title="New Cloud",
-                                note="Adds a new cloud at the 3D cursor", default_closed=False)
-        row = lay.row(align=True)
+        box = lay.box()
+        col = box.column(align=True)
+        col.prop(sc, "kind", text="")
+        row = col.row(align=True)
         row.prop(sc, "real_scale", toggle=True)
         row.prop(sc, "random_seed", toggle=True)
         if not sc.real_scale:
-            lay.prop(sc, "size")
-        row = lay.row(align=True)
-        row.prop(sc, "kind", text="")
-        row.operator("aether_clouds.add", text="Add", icon="ADD")
-        row = lay.row(align=True)
+            col.prop(sc, "size")
+        box.separator(factor=0.3)
+        row = preset_ui.go_row(box)
+        preset_ui.go(row, "aether_clouds.add", "Add Cloud", "ADD")
+        row = box.row(align=True)
         row.operator("aether_clouds.variations", icon="DUPLICATE")
         row.prop(sc, "var_count", text="")
 
+        items = [(p[0], p[1]) for p in presets.PRESETS]
+        preset_ui.object_presets(lay, "aether_clouds.object_preset", items, _clouds(context),
+                                 need="Select a cloud to restyle", title="Restyle Selected")
+        preset_ui.scene_presets(lay, "aether_clouds.new_preset", items, title="New Cloud from Preset",
+                                note="Adds a new cloud at the 3D cursor")
+
         if not is_cloud(ob):
-            lay.label(text="Select a cloud to edit it", icon="INFO")
-            return
-        s = ob.aether_cloud
-        lay.separator()
-        lay.label(text=ob.name, icon="OUTLINER_OB_VOLUME")
-        col = lay.column(align=True)
-        col.prop(s, "kind")
-        row = lay.row(align=True)
-        row.prop(s, "seed")
-        row.operator("aether_clouds.reseed", text="", icon="FILE_REFRESH")
-        lay.prop(s, "variation", slider=True)
-        row = lay.row(align=True)
-        row.prop(s, "size")
-        row.prop(s, "resolution", text="Res")
+            preset_ui.hint(lay, "Select a cloud to edit it")
+        else:
+            s = ob.aether_cloud
+            col = preset_ui.section_split(lay, "aether_clouds_selected", ob.name, "OUTLINER_OB_VOLUME")
+            if col is not None:
+                col.prop(s, "kind")
+                row = col.row(align=True)
+                row.prop(s, "seed")
+                row.operator("aether_clouds.reseed", text="", icon="FILE_REFRESH")
+                col.prop(s, "variation", slider=True)
+                col.prop(s, "size")
+                col.prop(s, "resolution")
+                row = col.row(align=True)
+                row.prop(s, "auto_update", toggle=True)
+                row.operator("aether_clouds.rebuild", icon="FILE_REFRESH")
+            col = preset_ui.section_split(lay, "aether_clouds_shape", "Shape", "MESH_ICOSPHERE")
+            if col is not None:
+                for k in ("coverage", "height", "width", "warp_mult"):
+                    col.prop(s, k, slider=k == "coverage")
+            col = preset_ui.section_split(lay, "aether_clouds_detail", "Detail", "MOD_NOISE", closed=True)
+            if col is not None:
+                for k in ("density_mult", "erosion_mult", "freq_mult", "octaves_add", "soft_mult"):
+                    col.prop(s, k)
+            col = preset_ui.section_split(lay, "aether_clouds_look", "Look", "SHADING_RENDERED", closed=True)
+            if col is not None:
+                col.prop(s, "color")
+                col.prop(s, "opacity")
 
-        b = _section(lay, s, "show_shape", "Shape")
-        if b:
-            c = b.column(align=True)
-            for k in ("coverage", "height", "width", "warp_mult"):
-                c.prop(s, k, slider=k == "coverage")
-        b = _section(lay, s, "show_detail", "Detail")
-        if b:
-            c = b.column(align=True)
-            for k in ("density_mult", "erosion_mult", "freq_mult", "octaves_add", "soft_mult"):
-                c.prop(s, k)
-        b = _section(lay, s, "show_look", "Look")
-        if b:
-            b.prop(s, "color")
-            b.prop(s, "opacity")
-        row = lay.row(align=True)
-        row.prop(s, "auto_update", toggle=True)
-        row.operator("aether_clouds.rebuild", icon="FILE_REFRESH")
-
-        box = lay.box()
-        box.label(text="Export", icon="EXPORT")
-        row = box.row(align=True)
-        row.prop(sc, "export_dir", text="")
-        row.operator("aether_clouds.show_exports", text="", icon="FILE_FOLDER", emboss=False)
-        if not sc.export_dir:
-            box.label(text="//cloud_exports/" if bpy.data.filepath else "~/Documents/Aether Clouds")
-        row = box.row(align=True)
-        row.prop(sc, "export_res", expand=True)
-        box.operator("aether_clouds.export_vdb", icon="VOLUME_DATA")
-        box.separator()
-        box.prop(sc, "mesh_format")
-        row = box.row(align=True)
-        row.prop(sc, "mesh_threshold")
-        row.prop(sc, "mesh_adaptivity")
-        box.operator("aether_clouds.export_mesh", icon="MESH_DATA")
-        box.prop(sc, "overwrite")
+        body = preset_ui.section(lay, "aether_clouds_export", "Export", "EXPORT", closed=True)
+        if body is not None:
+            box = body.box()
+            row = box.row(align=True)
+            row.prop(sc, "export_dir", text="")
+            row.operator("aether_clouds.show_exports", text="", icon="FILE_FOLDER", emboss=False)
+            if not sc.export_dir:
+                box.label(text="//cloud_exports/" if bpy.data.filepath else "~/Documents/Aether Clouds")
+            row = box.row(align=True)
+            row.prop(sc, "export_res", expand=True)
+            box.operator("aether_clouds.export_vdb", icon="VOLUME_DATA")
+            box.separator()
+            box.prop(sc, "mesh_format")
+            row = box.row(align=True)
+            row.prop(sc, "mesh_threshold")
+            row.prop(sc, "mesh_adaptivity")
+            box.operator("aether_clouds.export_mesh", icon="MESH_DATA")
+            box.prop(sc, "overwrite")
 
 
 CLASSES = (ACL_Settings, ACL_SceneSettings, ACL_OT_add, ACL_OT_object_preset, ACL_OT_new_preset, ACL_OT_variations, ACL_OT_reseed, ACL_OT_rebuild,
@@ -606,9 +606,11 @@ def register():
         bpy.utils.register_class(c)
     bpy.types.Object.aether_cloud = PointerProperty(type=ACL_Settings)
     bpy.types.Scene.aether_clouds = PointerProperty(type=ACL_SceneSettings)
+    preset_ui.register()
 
 
 def unregister():
+    preset_ui.unregister()
     ui_icon.unload()
     if bpy.app.timers.is_registered(_flush):
         bpy.app.timers.unregister(_flush)

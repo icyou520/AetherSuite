@@ -121,105 +121,229 @@ def collect_spreadsheet(geo, elem="point", group_filter="", attr_filter="", sort
     }
 
 
-def draw_spreadsheet_ui(layout, context, max_cols=5):
-    sc = context.scene
-    tree, n, e = _target_node(context)
+# --------------------------------------------------------------------- Spreadsheet pane
+MARKER = ".apr_spreadsheet"
+_AXES = {2: ("x", "y"), 3: ("x", "y", "z"), 4: ("x", "y", "z", "w")}
+CLASS_LABEL = (("point", "Points"), ("vertex", "Vertices"), ("prim", "Primitives"), ("detail", "Detail"))
+
+
+def marker():
+    t = bpy.data.texts.get(MARKER)
+    if t is None:
+        t = bpy.data.texts.new(MARKER)
+        t.use_fake_user = True
+    return t
+
+
+def is_sheet_pane(context):
+    sp = context.space_data
+    return (sp is not None and sp.type == "PROPERTIES" and sp.use_pin_id and sp.pin_id is not None
+            and sp.pin_id.name == MARKER)
+
+
+def _raw(geo, elem, name):
+    if elem == "point" and name == "P":
+        return geo.P
+    return geo.attrs(elem).get(name)
+
+
+def sheet_columns(geo, elem, names):
+    """[(header, attribute, component or None)] with vectors split into one column per component."""
+    out = []
+    for name in names:
+        a = _raw(geo, elem, name)
+        a = np.asarray(a) if a is not None else None
+        width = 1
+        if a is not None and a.dtype != object:
+            if elem == "detail":
+                width = a.size if 1 < a.size <= 4 else 1
+            elif a.ndim > 1:
+                width = min(a.shape[1], 4)
+        if width == 1:
+            out.append((name, name, None))
+        else:
+            axes = _AXES.get(width, tuple(str(i) for i in range(width)))
+            out.extend((f"{name}[{ax}]", name, i) for i, ax in enumerate(axes))
+    return out
+
+
+def _cell(geo, elem, name, comp, idx):
+    a = _raw(geo, elem, name)
+    if a is None:
+        return "-"
+    a = np.asarray(a)
+    if elem == "detail":
+        v = a.reshape(-1)[comp] if comp is not None else (a.item() if a.size == 1 else a)
+    else:
+        if idx >= len(a):
+            return "-"
+        v = a[idx] if comp is None else a[idx][comp]
+    return _fmt_val(v)
+
+
+def _sheet_target(context):
+    """The node the spreadsheet shows: the selected node of the network, else its display node."""
+    _, tree = panels.active_network(context)
     if tree is None:
-        layout.label(text="No active Aether Procedural network", icon="INFO")
+        return None, None
+    n = tree.nodes.active
+    if n is None or not hasattr(n, "cook") or not n.select:
+        n = cook.display_node(tree) or (n if n is not None and hasattr(n, "cook") else None)
+    return tree, n
+
+
+def draw_sheet(layout, context):
+    sc = context.scene
+    tree, n = _sheet_target(context)
+    if tree is None:
+        layout.label(text="No Aether Procedural network", icon="INFO")
         return
     if n is None:
-        layout.label(text="Select a geometry node to inspect geometry", icon="INFO")
+        layout.label(text=f"{tree.apr_path}: select a node", icon="INFO")
         return
-    hdr = layout.row(align=True)
-    hdr.label(text=f"{n.name} ({n.bl_label})", icon="SPREADSHEET")
-    hdr.operator("aether_procedural.spreadsheet_popup", text="Pop Out", icon="WINDOW")
-    if e is None or e.geo is None:
-        layout.label(text="Not cooked yet — click Re-Cook", icon="INFO")
+    e = cook.entry(n)
+    g = e.geo if e is not None else None
+
+    head = layout.row(align=True)
+    head.label(text=f"{tree.apr_path.rstrip('/')}/{n.name}", icon="NODE")
+    if e is not None and e.ms:
+        sub = head.row()
+        sub.alignment = "RIGHT"
+        sub.enabled = False
+        sub.label(text=f"{e.ms:.1f} ms")
+    head.operator("aether_procedural.spreadsheet_popup", text="", icon="WINDOW")
+    if g is None:
+        layout.label(text="Not cooked yet" if e is None or not e.error else e.error.splitlines()[0],
+                     icon="ERROR" if e is not None and e.error else "INFO")
         return
-    g = e.geo
-    summary = f"{g.npoints:,} pts  ·  {g.nprims:,} prims  ·  {g.nverts:,} verts"
-    if g.npacked:
-        summary += f"  ·  {g.npacked:,} packed"
-    if g.nvolumes:
-        summary += f"  ·  {g.nvolumes} VDB"
-    layout.label(text=summary)
+
+    tabs = layout.row(align=True)
+    tabs.scale_y = 1.15
+    for cls, label in CLASS_LABEL:
+        num = g.count(cls)
+        tabs.prop_enum(sc, "apr_ss_class", cls, text=label if cls == "detail" else f"{label}  {num:,}")
 
     row = layout.row(align=True)
-    row.prop(sc, "apr_ss_class", expand=True)
+    row.prop(sc, "apr_ss_attr_filter", text="", icon="VIEWZOOM", placeholder="Attributes")
+    if sc.apr_ss_class in ("point", "prim"):
+        row.prop(sc, "apr_ss_group_filter", text="", icon="GROUP_VERTEX", placeholder="Group")
 
-    f_row = layout.row(align=True)
-    f_row.prop(sc, "apr_ss_attr_filter", text="", icon="VIEWZOOM")
-    f_row.prop(sc, "apr_ss_group_filter", text="", icon="GROUP_VERTEX")
-
-    s_row = layout.row(align=True)
-    s_row.prop(sc, "apr_ss_sort_col", text="Sort")
-    s_row.prop(sc, "apr_ss_sort_desc", text="", icon="SORT_DESC" if sc.apr_ss_sort_desc else "SORT_ASC")
-
-    data = collect_spreadsheet(
-        g,
-        elem=sc.apr_ss_class,
-        group_filter=sc.apr_ss_group_filter,
-        attr_filter=sc.apr_ss_attr_filter,
-        sort_col=sc.apr_ss_sort_col,
-        sort_desc=sc.apr_ss_sort_desc,
-        start=sc.apr_ss_start,
-        limit=sc.apr_ss_limit,
-    )
-
-    if data["groups"]:
-        layout.label(text="Groups: " + ", ".join(data["groups"][:8]), icon="GROUP_VERTEX")
-    if data["volumes"]:
-        layout.label(text="VDB Grids: " + ", ".join(data["volumes"][:6]), icon="VOLUME_DATA")
-
-    # Pagination controls
-    p_row = layout.row(align=True)
-    p_row.prop(sc, "apr_ss_start", text="Row")
-    p_row.prop(sc, "apr_ss_limit", text="Show")
-    p_row.label(text=f"/ {data['count']:,}")
-
-    cols = data["columns"][:max_cols]
+    elem = sc.apr_ss_class
+    data = collect_spreadsheet(g, elem=elem, group_filter=sc.apr_ss_group_filter,
+                               attr_filter=sc.apr_ss_attr_filter, sort_col=sc.apr_ss_sort_col,
+                               sort_desc=sc.apr_ss_sort_desc, start=sc.apr_ss_start, limit=sc.apr_ss_limit)
+    cols = sheet_columns(g, elem, data["columns"])
     if not cols:
-        layout.label(text="(No attributes in this class)", icon="INFO")
+        layout.label(text="No attributes on " + dict(CLASS_LABEL)[elem].lower(), icon="INFO")
         return
 
-    # Table box
-    box = layout.box()
-    col_lay = box.column(align=True)
-    h = col_lay.row(align=True)
-    h.label(text="#")
-    for c in cols:
-        h.label(text=c)
-    for idx, vals in data["rows"]:
-        r = col_lay.row(align=True)
-        r.label(text=str(idx))
-        for val in vals[:max_cols]:
-            r.label(text=val)
+    scale = context.preferences.view.ui_scale * context.preferences.system.pixel_size
+    region_w = context.region.width if context.region else 600
+    fit = max(2, int((region_w - 70 * scale) / (78 * scale)))
+    c0 = min(sc.apr_ss_col_start, max(0, len(cols) - fit))
+    shown = cols[c0:c0 + fit]
 
-    # Numeric stats footer
-    if data["stats"]:
-        sbox = layout.box()
-        scol = sbox.column(align=True)
-        scol.label(text="Attribute Stats", icon="GRAPH")
-        for c in cols[:4]:
-            if c in data["stats"]:
-                scol.label(text=f"{c}: {data['stats'][c]}")
+    nav = layout.row(align=True)
+    nav.label(text=f"{data['start']:,}-{data['start'] + len(data['rows']) - 1:,} of {data['count']:,}"
+              if data["rows"] else "0 rows")
+    sub = nav.row(align=True)
+    sub.alignment = "RIGHT"
+    for icon, delta in (("TRIA_UP_BAR", -10 ** 9), ("TRIA_UP", -sc.apr_ss_limit), ("TRIA_DOWN", sc.apr_ss_limit)):
+        sub.operator("aether_procedural.ss_page", text="", icon=icon).rows = delta
+    sub.separator()
+    if len(cols) > fit:
+        sub.operator("aether_procedural.ss_page", text="", icon="TRIA_LEFT").cols = -1
+        sub.label(text=f"{c0 + 1}-{c0 + len(shown)}/{len(cols)}")
+        sub.operator("aether_procedural.ss_page", text="", icon="TRIA_RIGHT").cols = 1
+
+    box = layout.box()
+    table = box.column(align=True)
+    hdr = table.row(align=True)
+    idx_col = hdr.row(align=True)
+    idx_col.ui_units_x = 3
+    sorted_by = sc.apr_ss_sort_col
+    arrow = "TRIA_DOWN" if sc.apr_ss_sort_desc else "TRIA_UP"
+    idx_col.operator("aether_procedural.ss_sort", text="#", icon=arrow if sorted_by == "#" else "NONE").col = "#"
+    for header, name, _comp in shown:
+        on = sorted_by == name and _comp in (None, 0)
+        hdr.operator("aether_procedural.ss_sort", text=header, icon=arrow if on else "NONE").col = name
+    for idx, _vals in data["rows"]:
+        r = table.row(align=True)
+        c = r.row(align=True)
+        c.ui_units_x = 3
+        c.enabled = False
+        c.label(text=str(idx))
+        for _header, name, comp in shown:
+            r.label(text=_cell(g, elem, name, comp, idx))
+    if data["groups"] or data["volumes"]:
+        foot = layout.column(align=True)
+        foot.enabled = False
+        if data["groups"]:
+            foot.label(text="Groups: " + ", ".join(data["groups"][:10]), icon="GROUP_VERTEX")
+        if data["volumes"]:
+            foot.label(text="Volumes: " + ", ".join(data["volumes"][:8]), icon="VOLUME_DATA")
 
 
 class APR_PT_spreadsheet(bpy.types.Panel):
-    """Interactive Geometry Spreadsheet showing Points, Primitives, Vertices, and Detail attributes"""
+    """Geometry Spreadsheet pane: points, vertices, primitives and detail of the selected node"""
     bl_space_type = "VIEW_3D"
     bl_region_type = "UI"
     bl_category = "Tool"
     bl_label = "Geometry Spreadsheet"
-    bl_options = {"DEFAULT_CLOSED"}
-    bl_order = 2
+    bl_order = 0
+    bl_options = {"HIDE_HEADER"}
 
     @classmethod
     def poll(cls, context):
-        return panels.active_network(context)[1] is not None
+        return is_sheet_pane(context)
 
     def draw(self, context):
-        draw_spreadsheet_ui(self.layout, context, max_cols=4)
+        draw_sheet(self.layout, context)
+
+
+class APR_OT_ss_sort(bpy.types.Operator):
+    """Sort by this column (click again to reverse, a third time for natural order)"""
+    bl_idname = "aether_procedural.ss_sort"
+    bl_label = "Sort Column"
+    bl_options = {"INTERNAL"}
+    col: bpy.props.StringProperty()
+
+    def execute(self, context):
+        sc = context.scene
+        if sc.apr_ss_sort_col != self.col:
+            sc.apr_ss_sort_col, sc.apr_ss_sort_desc = self.col, False
+        elif not sc.apr_ss_sort_desc:
+            sc.apr_ss_sort_desc = True
+        else:
+            sc.apr_ss_sort_col, sc.apr_ss_sort_desc = "", False
+        return {"FINISHED"}
+
+
+class APR_OT_ss_page(bpy.types.Operator):
+    """Scroll the spreadsheet by a page of rows or by one column"""
+    bl_idname = "aether_procedural.ss_page"
+    bl_label = "Scroll Spreadsheet"
+    bl_options = {"INTERNAL"}
+    rows: bpy.props.IntProperty()
+    cols: bpy.props.IntProperty()
+
+    def execute(self, context):
+        sc = context.scene
+        sc.apr_ss_start = max(0, sc.apr_ss_start + self.rows)
+        sc.apr_ss_col_start = max(0, sc.apr_ss_col_start + self.cols)
+        return {"FINISHED"}
+
+
+class APR_OT_spreadsheet_pane(bpy.types.Operator):
+    """Show the Geometry Spreadsheet pane under the scene view"""
+    bl_idname = "aether_procedural.spreadsheet_pane"
+    bl_label = "Geometry Spreadsheet"
+
+    def execute(self, context):
+        from . import workspace
+        if not workspace.ensure_sheet_pane(context.window, force=True):
+            bpy.ops.aether_procedural.spreadsheet_popup("INVOKE_DEFAULT")
+        return {"FINISHED"}
 
 
 class APR_OT_spreadsheet_popup(bpy.types.Operator):
@@ -232,10 +356,10 @@ class APR_OT_spreadsheet_popup(bpy.types.Operator):
         return panels.active_network(context)[1] is not None
 
     def invoke(self, context, event):
-        return context.window_manager.invoke_popup(self, width=640)
+        return context.window_manager.invoke_popup(self, width=760)
 
     def draw(self, context):
-        draw_spreadsheet_ui(self.layout, context, max_cols=7)
+        draw_sheet(self.layout, context)
 
     def execute(self, context):
         return {"FINISHED"}
@@ -282,12 +406,9 @@ class APR_OT_cancel_cook(bpy.types.Operator):
 
 class APR_PT_performance(bpy.types.Panel):
     """Performance Monitor: per-node cook times, bottleneck breakdown, and canvas heat overlay toggle"""
-    bl_space_type = "VIEW_3D"
-    bl_region_type = "UI"
-    bl_category = "Tool"
+    bl_space_type = "NODE_EDITOR"
+    bl_region_type = "HEADER"
     bl_label = "Performance Monitor"
-    bl_options = {"DEFAULT_CLOSED"}
-    bl_order = 3
 
     @classmethod
     def poll(cls, context):
@@ -295,6 +416,7 @@ class APR_PT_performance(bpy.types.Panel):
 
     def draw(self, context):
         lay = self.layout
+        lay.ui_units_x = 14
         sc = context.scene
         _, tree = panels.active_network(context)
 
@@ -325,6 +447,9 @@ class APR_PT_performance(bpy.types.Panel):
 
 CLASSES = (
     APR_PT_spreadsheet,
+    APR_OT_ss_sort,
+    APR_OT_ss_page,
+    APR_OT_spreadsheet_pane,
     APR_OT_spreadsheet_popup,
     APR_OT_perf_jump,
     APR_OT_cancel_cook,
@@ -361,8 +486,12 @@ def register():
         description="First row index shown on the current spreadsheet page",
     )
     bpy.types.Scene.apr_ss_limit = bpy.props.IntProperty(
-        name="Rows", default=20, min=5, max=100,
+        name="Rows", default=100, min=5, max=500,
         description="Maximum number of rows displayed per spreadsheet page",
+    )
+    bpy.types.Scene.apr_ss_col_start = bpy.props.IntProperty(
+        name="First Column", default=0, min=0,
+        description="First attribute column shown when the table is wider than the pane",
     )
     bpy.types.Scene.apr_show_perf = bpy.props.BoolProperty(
         name="Cook-Time Heat Overlay", default=False,
@@ -372,7 +501,7 @@ def register():
 
 def unregister():
     for attr in ("apr_ss_class", "apr_ss_attr_filter", "apr_ss_group_filter", "apr_ss_sort_col",
-                 "apr_ss_sort_desc", "apr_ss_start", "apr_ss_limit", "apr_show_perf"):
+                 "apr_ss_sort_desc", "apr_ss_start", "apr_ss_limit", "apr_ss_col_start", "apr_show_perf"):
         try:
             delattr(bpy.types.Scene, attr)
         except AttributeError:

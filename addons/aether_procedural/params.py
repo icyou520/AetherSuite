@@ -88,8 +88,32 @@ def touch(self, context):
     cook.schedule(getattr(self, "id_data", None))
 
 
+def _slider_max(default, floor):
+    """Slider range for a parameter without one: the first 1-2-5 step at least 4x the default."""
+    need = max(abs(default) * 4, floor)
+    m = 1
+    while True:
+        for k in (1, 2, 5):
+            if k * m >= need:
+                return k * m
+        m *= 10
+
+
+def _slider_range(default, min, max, smin, smax, floor):
+    # Soft range only: drag and slider stay inside it, typing and the step ladder can go past.
+    if smax is None and max is None:
+        smax = _slider_max(default, floor)
+        if min is not None and smax <= min:
+            smax = None
+    if smin is None and min is None and smax is not None:
+        smin = -smax if max is None or max > 0 else None
+    return smin, smax
+
+
 def F(name, default=0.0, min=None, max=None, smin=None, smax=None, subtype="NONE", desc="", unit="NONE", step=10):
     kw = dict(name=name, default=default, update=touch, description=desc, subtype=subtype, unit=unit, step=step)
+    if subtype not in ("FACTOR", "PERCENTAGE"):
+        smin, smax = _slider_range(default, min, max, smin, smax, 1.0)
     for k, v in (("min", min), ("max", max), ("soft_min", smin), ("soft_max", smax)):
         if v is not None:
             kw[k] = v
@@ -113,6 +137,7 @@ def C(name, default=(1.0, 1.0, 1.0), desc=""):
 
 def I(name, default=0, min=None, max=None, smin=None, smax=None, desc=""):
     kw = dict(name=name, default=default, update=touch, description=desc)
+    smin, smax = _slider_range(default, min, max, smin, smax, 10)
     for k, v in (("min", min), ("max", max), ("soft_min", smin), ("soft_max", smax)):
         if v is not None:
             kw[k] = v

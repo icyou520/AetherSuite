@@ -260,24 +260,45 @@ class AS_PT_softbody(bpy.types.Panel):
     def draw(self, context):
         L = self.layout
         s = context.scene.aether_softbody
+        preset_ui.sim_bar(L, "aether_softbody.simulate", "aether_softbody.clear", s,
+                          frames=("frame_start", "frame_end"), stats=s.last_stats)
         preset_ui.object_presets(L, "aether_softbody.object_preset",
                                  [(k, v[0]) for k, v in presets.OBJECT_PRESETS.items()], _meshes(context))
-        qol.draw(L, context, QOL)
-        preset_ui.scene_presets(L, "aether_softbody.preset", [(k, v[0]) for k, v in presets.PRESETS.items()])
 
-        box = L.box()
-        box.label(text="Objects", icon="OBJECT_DATA")
-        row = box.row(align=True)
-        row.operator("aether_softbody.make", text="Make Soft", icon="MOD_SOFT").role = "SOFT"
-        row.operator("aether_softbody.make", text="Collider", icon="MOD_PHYSICS").role = "COLLIDER"
-        row.operator("aether_softbody.make", text="", icon="X").role = "NONE"
+        body = preset_ui.section(L, "aether_softbody_objects", "Objects", "OBJECT_DATA")
         ob = context.active_object
-        if ob is not None and ob.type == "MESH" and ob.aether_soft.role != "NONE":
-            p = ob.aether_soft
-            col = box.column(align=True)
-            col.prop(p, "role")
-            if p.role == "SOFT":
-                col.prop(p, "physical")
+        p = ob.aether_soft if ob is not None and ob.type == "MESH" and ob.aether_soft.role != "NONE" else None
+        if body is not None:
+            row = body.row(align=True)
+            row.operator("aether_softbody.make", text="Make Soft", icon="MOD_SOFT").role = "SOFT"
+            row.operator("aether_softbody.make", text="Collider", icon="MOD_PHYSICS").role = "COLLIDER"
+            row.operator("aether_softbody.make", text="", icon="X").role = "NONE"
+            if p is None:
+                preset_ui.hint(body, "Select a mesh and make it soft")
+            else:
+                col = body.box().column()
+                col.use_property_split = True
+                col.use_property_decorate = False
+                col.label(text=ob.name, icon="OBJECT_DATA")
+                col.prop(p, "role")
+                if p.role == "SOFT":
+                    col.prop(p, "physical")
+                    col.prop(p, "resolution")
+                    col.prop_search(p, "pin_group", ob, "vertex_groups")
+                    col.prop(p, "velocity")
+                    col.prop(p, "spin")
+                    if fieldmask.has_field(ob):
+                        fieldmask.draw_picker(col, p, ob)
+                        col.prop(p, "field_mode")
+                        if p.field_mode != "NONE":
+                            col.prop(p, "field_threshold")
+                else:
+                    col.prop(p, "friction")
+                    col.prop(p, "bounce")
+
+        if p is not None and p.role == "SOFT":
+            col = preset_ui.section_split(L, "aether_softbody_material", "Material", "MATERIAL")
+            if col is not None:
                 col.prop(p, "stiffness_kpa")
                 col.prop(p, "poisson")
                 col.prop(p, "density")
@@ -290,52 +311,31 @@ class AS_PT_softbody(bpy.types.Panel):
                 col.separator()
                 col.prop(p, "plastic_yield")
                 col.prop(p, "plastic_creep")
-                col.separator()
-                col.prop(p, "resolution")
-                col.prop_search(p, "pin_group", ob, "vertex_groups")
-                col.prop(p, "velocity")
-                col.prop(p, "spin")
-                ab = box.box()
-                ab.label(text="Animation" + ("" if anim.is_animated(ob) else " (object is not animated)"),
-                         icon="ANIM")
-                ab.prop(p, "follow_anim", slider=True)
-                sub = ab.row()
+            title = "Animation" + ("" if anim.is_animated(ob) else " · object not animated")
+            col = preset_ui.section_split(L, "aether_softbody_anim", title, "ANIM", closed=True)
+            if col is not None:
+                col.prop(p, "follow_anim", slider=True)
+                sub = col.column()
                 sub.active = p.follow_anim > 0
                 sub.prop(p, "follow_release")
-                ab.prop(p, "inherit_motion")
-                if fieldmask.has_field(ob):
-                    fb = box.box()
-                    fieldmask.draw_picker(fb, p, ob)
-                    fb.prop(p, "field_mode")
-                    if p.field_mode != "NONE":
-                        fb.prop(p, "field_threshold")
-            else:
-                col.prop(p, "friction")
-                col.prop(p, "bounce")
+                col.prop(p, "inherit_motion")
 
-        box = L.box()
-        box.label(text="Solver", icon="PHYSICS")
-        box.prop(s, "quality")
-        row = box.row(align=True)
-        row.prop(s, "substeps")
-        row.prop(s, "iterations")
-        row = box.row(align=True)
-        row.prop(s, "frame_start")
-        row.prop(s, "frame_end")
-        box.prop(s, "gravity")
-        row = box.row(align=True)
-        row.prop(s, "use_floor")
-        sub = row.row()
-        sub.active = s.use_floor
-        sub.prop(s, "floor_height", text="")
-        box.prop(s, "self_collision")
-        box.prop(s, "thickness")
-        row = box.row(align=True)
-        row.scale_y = 1.4
-        row.operator("aether_softbody.simulate", icon="PLAY")
-        row.operator("aether_softbody.clear", text="", icon="TRASH")
-        if s.last_stats:
-            box.label(text=s.last_stats, icon="TIME")
+        col = preset_ui.section_split(L, "aether_softbody_solver", "Solver", "PHYSICS", closed=True)
+        if col is not None:
+            sub = col.column(align=True)
+            sub.prop(s, "substeps")
+            sub.prop(s, "iterations")
+            col.prop(s, "gravity")
+            row = col.row(heading="Ground", align=True)
+            row.prop(s, "use_floor", text="")
+            sub = row.row(align=True)
+            sub.active = s.use_floor
+            sub.prop(s, "floor_height", text="")
+            col.prop(s, "self_collision")
+            col.prop(s, "thickness")
+
+        qol.draw(L, context, QOL)
+        preset_ui.scene_presets(L, "aether_softbody.preset", [(k, v[0]) for k, v in presets.PRESETS.items()])
 
 
 CLASSES = (AS_ObjectSettings, AS_SceneSettings, AS_OT_make, AS_OT_simulate, AS_OT_clear, AS_OT_object_preset, AS_OT_preset,
@@ -347,9 +347,11 @@ def register():
         bpy.utils.register_class(c)
     bpy.types.Object.aether_soft = PointerProperty(type=AS_ObjectSettings)
     bpy.types.Scene.aether_softbody = PointerProperty(type=AS_SceneSettings)
+    preset_ui.register()
 
 
 def unregister():
+    preset_ui.unregister()
     ui_icon.unload()
     del bpy.types.Scene.aether_softbody
     del bpy.types.Object.aether_soft

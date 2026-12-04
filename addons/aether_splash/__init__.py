@@ -451,53 +451,63 @@ class AS_PT_splash(bpy.types.Panel):
         ob = context.active_object
         editing = context.mode == "EDIT_CURVE" and is_splash(ob)
 
-        col = L.column(align=True)
+        box = L.box()
         if editing:
-            row = col.row(align=True)
-            row.scale_y = 1.5
-            row.operator("aether_splash.finish", icon="CHECKMARK")
-            col.label(text="Draw with the pen · Tab when done", icon="GREASEPENCIL")
+            row = preset_ui.go_row(box)
+            preset_ui.go(row, "aether_splash.finish", None, "CHECKMARK")
+            preset_ui.hint(box, "Draw with the pen · Tab when done", "GREASEPENCIL")
         else:
+            col = box.column(align=True)
+            col.prop(s, "preset", text="")
+            row = col.row(align=True)
+            row.prop(s, "draw_on", text="")
+            row.prop(s, "use_pressure", text="", icon="STYLUS_PRESSURE")
+            box.separator(factor=0.3)
+            row = preset_ui.go_row(box)
+            preset_ui.go(row, "aether_splash.paint", None, "GREASEPENCIL")
             items = [(k, v[0]) for k, v in presets.PRESETS.items()]
-            preset_ui.object_presets(col, "aether_splash.object_preset", items, _curves(context),
-                                     need="Select curves or a splash", default_closed=True)
-            preset_ui.scene_presets(col, "aether_splash.paint_preset", items, title="Paint New Splash",
-                                    note="Starts a new splash: draw it, Tab when done", default_closed=False)
-        row = col.row(align=True)
-        row.prop(s, "draw_on", text="")
-        row.prop(s, "use_pressure", text="", icon="STYLUS_PRESSURE")
+            preset_ui.object_presets(L, "aether_splash.object_preset", items, _curves(context),
+                                     need="Select curves or a splash")
+            preset_ui.scene_presets(L, "aether_splash.paint_preset", items, title="Paint from Preset",
+                                    note="Starts a new splash: draw it, Tab when done")
 
         if not is_splash(ob):
+            if not editing:
+                preset_ui.hint(L, "Select a splash to edit it")
             return
         mod = splash.modifier(ob)
         o = ob.aether_splash
-        box = L.box()
-        row = box.row(align=True)
-        row.label(text=ob.name, icon="MOD_FLUIDSIM")
-        row.operator("aether_splash.reseed", text="", icon="FILE_REFRESH")
-        if not editing:
-            row.operator("aether_splash.draw_more", text="", icon="GREASEPENCIL")
-        row = box.row(align=True)
-        row.prop(o, "look", text="")
-        row.prop(o, "color", text="")
-        row = box.row(align=True)
-        _props(row, mod, ["Grow"])
-        row.operator("aether_splash.animate", text="", icon="PLAY")
-        _props(box.column(), mod, ["Surface"])
+        header, body = L.panel("aether_splash_selected", default_closed=False)
+        header.label(text=ob.name, icon="MOD_FLUIDSIM")
+        if body is not None:
+            col = body.column()
+            col.use_property_split = True
+            col.use_property_decorate = False
+            col.prop(o, "look")
+            col.prop(o, "color")
+            row = col.row(align=True)
+            _props(row, mod, ["Grow"])
+            row.operator("aether_splash.animate", text="", icon="PLAY")
+            _props(col, mod, ["Surface"])
+            row = body.row(align=True)
+            row.operator("aether_splash.reseed", icon="FILE_REFRESH")
+            if not editing:
+                row.operator("aether_splash.draw_more", icon="GREASEPENCIL")
+            body.operator("aether_splash.to_mesh", icon="MESH_DATA")
 
         style = splash.STYLES[max(0, min(2, splash.get(mod, "Style")))][0]
-        col = _section(L, o, "show_shape", "Shape")
-        if col:
+        col = preset_ui.section_split(L, "aether_splash_shape", "Shape", "CURVE_BEZCURVE")
+        if col is not None:
             _props(col, mod, ["Thickness"] + [p[0] for p in splash.PARAMS
                                               if p[0] not in ("Thickness", "Grow", "Seed") and p[6] in ("", )]
                    + ([] if style == "CROWN" else ["Taper Start", "Taper End", "Pressure"]))
-        col = _section(L, o, "show_style", {"STREAM": "Stream", "SMEAR": "Smear / Brush", "CROWN": "Crown / Splat"}[style])
-        if col:
+        title = {"STREAM": "Stream", "SMEAR": "Smear / Brush", "CROWN": "Crown / Splat"}[style]
+        col = preset_ui.section_split(L, "aether_splash_style", title, "MOD_FLUIDSIM", closed=True)
+        if col is not None:
             _props(col, mod, [p[0] for p in splash.PARAMS if p[6] == style])
-        col = _section(L, o, "show_quality", "Quality")
-        if col:
+        col = preset_ui.section_split(L, "aether_splash_quality", "Quality", "PREFERENCES", closed=True)
+        if col is not None:
             _props(col, mod, [p[0] for p in splash.PARAMS if p[6] == "Q"] + ["Seed"])
-        L.operator("aether_splash.to_mesh", icon="MESH_DATA")
 
 
 CLASSES = (AS_ObjectSettings, AS_SceneSettings, AS_OT_paint, AS_OT_draw_more, AS_OT_finish, AS_OT_from_curves,
@@ -509,9 +519,11 @@ def register():
         bpy.utils.register_class(c)
     bpy.types.Object.aether_splash = PointerProperty(type=AS_ObjectSettings)
     bpy.types.Scene.aether_splash = PointerProperty(type=AS_SceneSettings)
+    preset_ui.register()
 
 
 def unregister():
+    preset_ui.unregister()
     ui_icon.unload()
     del bpy.types.Scene.aether_splash
     del bpy.types.Object.aether_splash

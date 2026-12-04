@@ -248,58 +248,69 @@ class MG_PT_panel(bpy.types.Panel):
     def draw(self, context):
         s = context.scene.aether_motion
         L = self.layout
-        preset_ui.scene_presets(L, "aether_motion.preset", [(k, v[0]) for k, v in presets.PRESETS.items()],
-                                title="Preset Setups", note="Builds a complete Motion setup with its own objects")
-        row = L.row(align=True)
-        row.operator("aether_motion.stop_audio", icon="MUTE_IPO_ON")
-        row.operator("aether_motion.clear", icon="TRASH")
-        row.operator("aether_motion.reset_settings", text="", icon="LOOP_BACK")
-        L.prop(s, "audio_path", icon="SOUND")
-        if s.preset in presets.TEXT_PRESETS or s.cloner == "TEXT":
-            L.prop(s, "text", icon="FONT_DATA")
-            L.template_ID(s, "font", open="font.open")
-        if s.preset in presets.IMAGE_PRESETS or s.effector == "IMAGE":
-            L.template_ID(s, "image", open="image.open")
 
-        b = L.box()
-        b.label(text="Cloner", icon="MOD_ARRAY")
-        r = b.row(align=True)
-        r.prop(s, "cloner", text="")
+        box = L.box()
+        col = box.column(align=True)
+        row = col.row(align=True)
+        row.prop(s, "cloner", text="")
         if s.cloner == "FRACTURE":
-            r.prop(s, "pieces")
+            row.prop(s, "pieces")
         elif s.cloner != "TEXT":
-            r.prop(s, "shapes", text="")
-        b.operator("aether_motion.add_cloner", icon="ADD")
+            row.prop(s, "shapes", text="")
+        if s.preset in presets.TEXT_PRESETS or s.cloner == "TEXT":
+            col.prop(s, "text", text="", icon="FONT_DATA")
+            col.template_ID(s, "font", open="font.open")
+        if s.preset in presets.IMAGE_PRESETS or s.effector == "IMAGE":
+            col.template_ID(s, "image", open="image.open")
+        box.separator(factor=0.3)
+        row = preset_ui.go_row(box)
+        preset_ui.go(row, "aether_motion.add_cloner", "Add Cloner", "MOD_ARRAY")
 
         host = _host(context)
-        if host is None:
-            L.label(text="Select a Motion host to add effectors", icon="INFO")
-            return
-        b = L.box()
-        b.label(text=f"Effectors · {host.name}", icon="FORCE_HARMONIC")
-        r = b.row(align=True)
-        r.prop(s, "effector", text="")
-        r.operator("aether_motion.add_effector", text="", icon="ADD")
+        header, body = L.panel("aether_motion_effectors", default_closed=False)
+        header.label(text=f"Effectors · {host.name}" if host else "Effectors", icon="FORCE_HARMONIC")
+        if body is not None:
+            if host is None:
+                preset_ui.hint(body, "Select a Motion host to add effectors")
+            else:
+                row = body.row(align=True)
+                row.prop(s, "effector", text="")
+                row.operator("aether_motion.add_effector", text="Add", icon="ADD")
+                for mod in host.modifiers:
+                    if not S.is_mg(mod):
+                        continue
+                    box = body.box()
+                    head = box.row(align=True)
+                    head.prop(mod, "show_expanded", text="", emboss=False,
+                              icon="DOWNARROW_HLT" if mod.show_expanded else "RIGHTARROW")
+                    head.label(text=mod.name)
+                    head.prop(mod, "show_viewport", text="")
+                    if mod.node_group.get("mg_effector"):
+                        head.operator("aether_motion.add_falloff", text="", icon="SPHERE").modifier = mod.name
+                    if not mod.show_expanded:
+                        continue
+                    col = box.column()
+                    col.use_property_split = True
+                    col.use_property_decorate = False
+                    for item in mod.node_group.interface.items_tree:
+                        if item.item_type != "SOCKET" or item.in_out != "INPUT" \
+                                or item.socket_type == "NodeSocketGeometry":
+                            continue
+                        col.prop(S.input_slot(mod, item), "value", text=item.name)
 
-        for mod in host.modifiers:
-            if not S.is_mg(mod):
-                continue
-            box = L.box()
-            head = box.row(align=True)
-            head.prop(mod, "show_expanded", text="", emboss=False,
-                      icon="DOWNARROW_HLT" if mod.show_expanded else "RIGHTARROW")
-            head.label(text=mod.name)
-            head.prop(mod, "show_viewport", text="")
-            if mod.node_group.get("mg_effector"):
-                op = head.operator("aether_motion.add_falloff", text="", icon="SPHERE")
-                op.modifier = mod.name
-            if not mod.show_expanded:
-                continue
-            col = box.column(align=True)
-            for item in mod.node_group.interface.items_tree:
-                if item.item_type != "SOCKET" or item.in_out != "INPUT" or item.socket_type == "NodeSocketGeometry":
-                    continue
-                col.prop(S.input_slot(mod, item), "value", text=item.name)
+        body = preset_ui.section(L, "aether_motion_audio", "Audio", "SOUND", closed=not s.audio_path)
+        if body is not None:
+            body.prop(s, "audio_path", text="")
+            body.operator("aether_motion.stop_audio", icon="MUTE_IPO_ON")
+
+        body = preset_ui.section(L, "aether_motion_tools", "Tools", "TOOL_SETTINGS", closed=True)
+        if body is not None:
+            row = body.row(align=True)
+            row.operator("aether_motion.clear", icon="TRASH")
+            row.operator("aether_motion.reset_settings", icon="LOOP_BACK")
+
+        preset_ui.scene_presets(L, "aether_motion.preset", [(k, v[0]) for k, v in presets.PRESETS.items()],
+                                title="Preset Setups", note="Builds a complete Motion setup with its own objects")
 
 
 CLASSES = (MG_Settings, MG_OT_preset, MG_OT_add_cloner, MG_OT_add_effector, MG_OT_add_falloff,
@@ -310,9 +321,11 @@ def register():
     for c in CLASSES:
         bpy.utils.register_class(c)
     bpy.types.Scene.aether_motion = PointerProperty(type=MG_Settings)
+    preset_ui.register()
 
 
 def unregister():
+    preset_ui.unregister()
     ui_icon.unload()
     del bpy.types.Scene.aether_motion
     for c in reversed(CLASSES):

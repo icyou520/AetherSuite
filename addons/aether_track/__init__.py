@@ -21,6 +21,7 @@ import bpy
 from bpy.props import BoolProperty, EnumProperty, FloatProperty, IntProperty, StringProperty
 
 from . import build, ui_icon
+from . import preset_ui
 
 ADDON_DIR = os.path.dirname(os.path.abspath(__file__))
 DEPS = os.path.join(ADDON_DIR, "_deps")
@@ -410,86 +411,90 @@ class AT_PT_track(bpy.types.Panel):
     def draw(self, context):
         L = self.layout
         s = context.scene.aether_track
-        row = L.row(align=True)
-        row.prop(s, "video", text="")
-        col = L.column()
-        col.scale_y = 1.6
-        if s.running:
-            col.progress(factor=s.progress, text=s.status or "Working…")
-            L.label(text="Esc to cancel", icon="INFO")
-        else:
-            op = col.operator("aether_track.track", text="Track Camera" if s.video else "Choose Video & Track",
-                              icon="TRACKING")
-            if s.status and not s.result:
-                L.label(text=s.status, icon="ERROR" if "fail" in s.status.lower() or "not" in s.status.lower()
-                        else "INFO")
-
         box = L.box()
-        box.prop(s, "show_advanced", icon="TRIA_DOWN" if s.show_advanced else "TRIA_RIGHT", emboss=False)
-        if s.show_advanced:
-            box.row().prop(s, "quality", expand=True)
-            box.prop(s, "motion")
-            box.prop(s, "lens_mode")
+        col = box.column(align=True)
+        col.prop(s, "video", text="")
+        col.row(align=True).prop(s, "quality", expand=True)
+        box.separator(factor=0.3)
+        if s.running:
+            row = box.row()
+            row.scale_y = 1.5
+            row.progress(factor=s.progress, text=s.status or "Working…")
+            preset_ui.hint(box, "Esc to cancel")
+        else:
+            row = preset_ui.go_row(box)
+            preset_ui.go(row, "aether_track.track", "Track Camera" if s.video else "Choose Video & Track",
+                         "TRACKING")
+            if s.result:
+                row.operator("aether_track.clear", text="", icon="TRASH")
+            elif s.status:
+                box.label(text=s.status, icon="ERROR" if "fail" in s.status.lower() or "not" in s.status.lower()
+                          else "INFO")
+
+        col = preset_ui.section_split(L, "aether_track_options", "Camera & Lens", "OUTLINER_OB_CAMERA",
+                                      closed=True)
+        if col is not None:
+            col.prop(s, "motion")
+            col.prop(s, "lens_mode")
             if s.lens_mode == "KNOWN":
-                r = box.row(align=True)
-                r.prop(s, "focal_mm")
-                r.prop(s, "sensor_mm", text="Sensor")
-            box.prop(s, "refine")
-            r = box.row()
-            r.active = s.refine
-            r.prop(s, "rolling_shutter")
+                sub = col.column(align=True)
+                sub.prop(s, "focal_mm")
+                sub.prop(s, "sensor_mm", text="Sensor")
+            col.prop(s, "refine")
+            sub = col.column()
+            sub.active = s.refine
+            sub.prop(s, "rolling_shutter")
             if s.rolling_shutter == "MANUAL":
-                r = box.row()
-                r.active = s.refine
-                r.prop(s, "readout")
-            box.prop(s, "use_range")
+                sub.prop(s, "readout")
+            col.prop(s, "use_range")
             if s.use_range:
-                r = box.row(align=True)
-                r.prop(s, "range_start")
-                r.prop(s, "range_end")
-            box.prop(s, "add_floor")
+                sub = col.column(align=True)
+                sub.prop(s, "range_start")
+                sub.prop(s, "range_end")
+            col.prop(s, "add_floor")
 
         if not s.result:
             return
         meta = json.loads(s.result)
-        box = L.box()
         rms = meta["rms"]
         icon = "CHECKMARK" if rms < 0.6 else ("INFO" if rms < 1.2 else "ERROR")
-        box.label(text=f"Solve Error  {rms:.3f} px", icon=icon)
-        g = box.grid_flow(columns=2, even_columns=True)
-        if meta.get("zoom"):
-            g.label(text=f"Zoom  {meta['focal_min_mm']:.1f}-{meta['focal_max_mm']:.1f} mm")
-        else:
-            g.label(text=f"Lens  {meta['focal_mm']:.2f} mm")
-        g.label(text="Tripod" if meta["tripod"] else "Moving camera")
-        g.label(text=f"{meta['solved']}/{meta['frames']} frames")
-        g.label(text=f"{meta['points']} points")
-        g.label(text=f"{meta['keyframes']} keyframes")
-        g.label(text=f"{meta['time_total']:.1f} s")
-        rs = meta.get("rolling_shutter", 0.0)
-        g.label(text=f"Rolling shutter  {rs:+.2f}" if rs else "Global shutter")
-        if not meta["tripod"]:
-            box.label(text="Floor detected" if meta["floor"] else "No floor found: set it from points",
-                      icon="CHECKMARK" if meta["floor"] else "ERROR")
+        header, body = L.panel("aether_track_result", default_closed=False)
+        header.label(text=f"Solve Error  {rms:.3f} px", icon=icon)
+        if body is not None:
+            box = body.box()
+            g = box.grid_flow(columns=2, even_columns=True)
+            if meta.get("zoom"):
+                g.label(text=f"Zoom  {meta['focal_min_mm']:.1f}-{meta['focal_max_mm']:.1f} mm")
+            else:
+                g.label(text=f"Lens  {meta['focal_mm']:.2f} mm")
+            g.label(text="Tripod" if meta["tripod"] else "Moving camera")
+            g.label(text=f"{meta['solved']}/{meta['frames']} frames")
+            g.label(text=f"{meta['points']} points")
+            g.label(text=f"{meta['keyframes']} keyframes")
+            g.label(text=f"{meta['time_total']:.1f} s")
+            rs = meta.get("rolling_shutter", 0.0)
+            g.label(text=f"Rolling shutter  {rs:+.2f}" if rs else "Global shutter")
+            if not meta["tripod"]:
+                box.label(text="Floor detected" if meta["floor"] else "No floor found: set it from points",
+                          icon="CHECKMARK" if meta["floor"] else "ERROR")
 
-        box = L.box()
-        box.label(text="Scale & Orientation", icon="EMPTY_ARROWS")
-        if meta["tripod"]:
-            box.prop(s, "tripod_scale")
-        else:
-            box.prop(s, "camera_height")
-            r = box.row(align=True)
-            r.operator("aether_track.set_distance", icon="DRIVER_DISTANCE")
-            r.operator("aether_track.floor_from_selection", text="Floor from Points", icon="MESH_GRID")
-        r = box.row(align=True)
-        r.prop(s, "show_points", toggle=True, icon="HIDE_OFF" if s.show_points else "HIDE_ON")
-        r.prop(s, "point_size", text="Size")
-        if bpy.data.objects.get("AT_Floor") is not None:
-            box.prop(s, "floor_size")
-        L.operator("aether_track.view", icon="VIEW_CAMERA")
-        r = L.row(align=True)
-        r.operator_menu_enum("aether_track.export", "format", text="Export Camera", icon="EXPORT")
-        r.operator("aether_track.clear", text="", icon="TRASH")
+        col = preset_ui.section_split(L, "aether_track_scale", "Scale & Orientation", "EMPTY_ARROWS")
+        if col is not None:
+            if meta["tripod"]:
+                col.prop(s, "tripod_scale")
+            else:
+                col.prop(s, "camera_height")
+                row = col.row(align=True)
+                row.operator("aether_track.set_distance", icon="DRIVER_DISTANCE")
+                row.operator("aether_track.floor_from_selection", text="Floor from Points", icon="MESH_GRID")
+            row = col.row(align=True, heading="Points")
+            row.prop(s, "show_points", text="", icon="HIDE_OFF" if s.show_points else "HIDE_ON")
+            row.prop(s, "point_size", text="Size")
+            if bpy.data.objects.get("AT_Floor") is not None:
+                col.prop(s, "floor_size")
+        row = L.row(align=True)
+        row.operator("aether_track.view", icon="VIEW_CAMERA")
+        row.operator_menu_enum("aether_track.export", "format", text="Export", icon="EXPORT")
 
 
 classes = (AT_Settings, AT_OT_track, AT_OT_set_distance, AT_OT_floor_from_selection, AT_OT_export, AT_OT_view,
@@ -500,9 +505,11 @@ def register():
     for c in classes:
         bpy.utils.register_class(c)
     bpy.types.Scene.aether_track = bpy.props.PointerProperty(type=AT_Settings)
+    preset_ui.register()
 
 
 def unregister():
+    preset_ui.unregister()
     del bpy.types.Scene.aether_track
     for c in reversed(classes):
         bpy.utils.unregister_class(c)

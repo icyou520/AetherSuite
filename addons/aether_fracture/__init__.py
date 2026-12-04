@@ -440,9 +440,103 @@ class AF_PT_panel(bpy.types.Panel):
         s = context.scene.aether_fracture
         L = self.layout
         src = _source(context, s)
+        preset_ui.sim_bar(L, "aether_fracture.simulate", "aether_fracture.clear", s, quality=None,
+                          frames=("frame_start", "frame_end"), text="Fracture & Simulate", icon="MOD_EXPLODE",
+                          stats=s.stats)
         preset_ui.object_presets(L, "aether_fracture.object_preset",
                                  [(k, v[0]) for k, v in presets.OBJECT_PRESETS.items()], [src] if src else [],
                                  need="Select a mesh to fracture")
+
+        col = preset_ui.section_split(L, "aether_fracture_break", "Fracture" + (f" · {src.name}" if src else ""),
+                                      "MOD_TRIANGULATE")
+        if col is not None:
+            if src is None:
+                col.label(text="Select a mesh to fracture", icon="ERROR")
+            col.prop(s, "material")
+            col.prop(s, "pattern")
+            if s.pattern == "GLASS":
+                sub = col.column(align=True)
+                sub.prop(s, "glass_rings")
+                sub.prop(s, "glass_spokes")
+            elif s.pattern == "BRICK":
+                col.prop(s, "brick_size_m")
+            else:
+                col.prop(s, "num_pieces")
+            if s.pattern == "WOOD":
+                col.prop(s, "grain_stretch")
+            col.prop(s, "impact_cluster")
+            col.prop(s, "cluster_radius_m")
+            col.prop(s, "seed")
+            if fieldmask.has_field(src):
+                fieldmask.draw_picker(col, s, src)
+                col.prop(s, "field_mode")
+                if s.field_mode != "NONE":
+                    col.prop(s, "field_strength")
+                    col.prop(s, "field_frame")
+
+        col = preset_ui.section_split(L, "aether_fracture_trigger", "Trigger", "FORCE_FORCE")
+        if col is not None:
+            col.prop(s, "trigger")
+            col.prop(s, "impact_at_cursor")
+            if not s.impact_at_cursor:
+                col.prop(s, "impact_uvw")
+            if s.trigger == "CUSTOM":
+                col.prop(s, "impactor_object")
+            elif s.trigger == "DROP":
+                col.prop(s, "drop_height_m")
+                col.prop(s, "tilt_deg")
+            elif s.trigger == "GRAVITY":
+                preset_ui.hint(col, "Falls and breaks on what it hits")
+            elif s.trigger == "ANIMATION":
+                col.prop(s, "release_frame")
+                col.prop(s, "shatter_radius_m")
+                if src is not None and not anim.is_animated(src):
+                    col.label(text="Animate the object first (it would just fall)", icon="ERROR")
+            else:
+                col.prop(s, "impact_dir")
+                col.prop(s, "impact_frame")
+                col.prop(s, "speed_ms")
+                col.prop(s, "impactor_radius_m")
+                col.prop(s, "shatter_radius_m")
+                if s.trigger == "WRECKING_BALL":
+                    col.prop(s, "punch_depth_m")
+            col.prop(s, "use_ground")
+            col.prop(s, "use_scene_colliders")
+
+        col = preset_ui.section_split(L, "aether_fracture_physics", "Material Physics", "PHYSICS", closed=True)
+        if col is not None:
+            col.prop(s, "density")
+            col.prop(s, "glue_mpa")
+            col.prop(s, "friction")
+            col.prop(s, "restitution")
+            sub = col.column(align=True)
+            sub.prop(s, "lin_damp")
+            sub.prop(s, "ang_damp")
+            col.prop(s, "anchor")
+            if s.anchor != "NONE":
+                col.prop(s, "anchor_band_m")
+
+        col = preset_ui.section_split(L, "aether_fracture_edges", "Crack Edges", "MOD_NOISE", closed=True)
+        if col is not None:
+            col.prop(s, "noise_amp_m")
+            col.prop(s, "noise_freq")
+            col.prop(s, "detail_m")
+
+        col = preset_ui.section_split(L, "aether_fracture_debris", "Debris", "PARTICLES", closed=True)
+        if col is not None:
+            col.prop(s, "max_debris")
+            sub = col.column(align=True)
+            sub.prop(s, "debris_min_m")
+            sub.prop(s, "debris_max_m")
+            col.prop(s, "debris_elong")
+            col.prop(s, "debris_spread_ms")
+            col.prop(s, "debris_per_m2")
+
+        col = preset_ui.section_split(L, "aether_fracture_solver", "Solver", "TIME", closed=True)
+        if col is not None:
+            col.prop(s, "substeps")
+            col.prop(s, "iterations")
+
         qol.draw(L, context, QOL)
         header, body = L.panel("aether_scene_presets", default_closed=True)
         header.label(text="Demo Scenes", icon=preset_ui.SCENE_ICON)
@@ -453,107 +547,6 @@ class AF_PT_panel(bpy.types.Panel):
             for pid, p in presets.PRESETS.items():
                 op = grid.operator("aether_fracture.simulate", text=p["label"], icon=preset_ui.SCENE_ICON)
                 op.demo, op.pid = True, pid
-        row = L.row(align=True)
-        row.scale_y = 1.4
-        row.operator("aether_fracture.simulate", icon="MOD_EXPLODE")
-        r = L.row(align=True)
-        r.prop(s, "use_ground")
-        r.prop(s, "use_scene_colliders")
-        L.operator("aether_fracture.clear", icon="TRASH")
-        if s.stats:
-            box = L.box()
-            for part in s.stats.split(" · "):
-                box.label(text=part)
-        if fieldmask.has_field(src):
-            box = L.box()
-            fieldmask.draw_picker(box, s, src)
-            box.prop(s, "field_mode", text="")
-            if s.field_mode != "NONE":
-                r = box.row(align=True)
-                r.prop(s, "field_strength")
-                r.prop(s, "field_frame")
-
-        b = L.box()
-        b.label(text="Fracture", icon="MOD_TRIANGULATE")
-        b.prop(s, "material")
-        b.prop(s, "pattern")
-        if s.pattern == "GLASS":
-            r = b.row(align=True)
-            r.prop(s, "glass_rings")
-            r.prop(s, "glass_spokes")
-        elif s.pattern == "BRICK":
-            b.prop(s, "brick_size_m")
-        else:
-            b.prop(s, "num_pieces")
-        if s.pattern == "WOOD":
-            b.prop(s, "grain_stretch")
-        b.prop(s, "impact_cluster")
-        b.prop(s, "cluster_radius_m")
-        b.prop(s, "noise_amp_m")
-        r = b.row(align=True)
-        r.prop(s, "noise_freq")
-        r.prop(s, "detail_m")
-        b.prop(s, "seed")
-
-        b = L.box()
-        b.label(text="Material Physics", icon="PHYSICS")
-        b.prop(s, "density")
-        b.prop(s, "glue_mpa")
-        r = b.row(align=True)
-        r.prop(s, "friction")
-        r.prop(s, "restitution")
-        r = b.row(align=True)
-        r.prop(s, "lin_damp")
-        r.prop(s, "ang_damp")
-        b.prop(s, "anchor")
-        if s.anchor != "NONE":
-            b.prop(s, "anchor_band_m")
-
-        b = L.box()
-        b.label(text="Trigger", icon="FORCE_FORCE")
-        b.prop(s, "trigger")
-        b.prop(s, "impact_at_cursor")
-        if not s.impact_at_cursor:
-            b.prop(s, "impact_uvw")
-        if s.trigger == "CUSTOM":
-            b.prop(s, "impactor_object")
-        elif s.trigger == "DROP":
-            b.prop(s, "drop_height_m")
-            b.prop(s, "tilt_deg")
-        elif s.trigger == "GRAVITY":
-            b.label(text="Falls and breaks on what it hits", icon="INFO")
-        elif s.trigger == "ANIMATION":
-            b.prop(s, "release_frame")
-            b.prop(s, "shatter_radius_m")
-            if src is not None and not anim.is_animated(src):
-                b.label(text="Animate the object first (it would just fall)", icon="ERROR")
-        else:
-            b.prop(s, "impact_dir")
-            b.prop(s, "impact_frame")
-            b.prop(s, "speed_ms")
-            b.prop(s, "impactor_radius_m")
-            b.prop(s, "shatter_radius_m")
-            if s.trigger == "WRECKING_BALL":
-                b.prop(s, "punch_depth_m")
-
-        b = L.box()
-        b.label(text="Debris", icon="PARTICLES")
-        b.prop(s, "max_debris")
-        r = b.row(align=True)
-        r.prop(s, "debris_min_m")
-        r.prop(s, "debris_max_m")
-        b.prop(s, "debris_elong")
-        b.prop(s, "debris_spread_ms")
-        b.prop(s, "debris_per_m2")
-
-        b = L.box()
-        b.label(text="Simulation", icon="TIME")
-        r = b.row(align=True)
-        r.prop(s, "frame_start")
-        r.prop(s, "frame_end")
-        r = b.row(align=True)
-        r.prop(s, "substeps")
-        r.prop(s, "iterations")
 
 
 CLASSES = (AF_Settings, AF_OT_simulate, AF_OT_clear, AF_OT_object_preset, AF_OT_load_preset, AF_PT_panel) \
@@ -565,9 +558,11 @@ def register():
         bpy.utils.register_class(c)
     bpy.types.Scene.aether_fracture = PointerProperty(type=AF_Settings)
     debris.register()
+    preset_ui.register()
 
 
 def unregister():
+    preset_ui.unregister()
     ui_icon.unload()
     debris.unregister()
     del bpy.types.Scene.aether_fracture

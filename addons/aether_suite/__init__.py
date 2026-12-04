@@ -18,6 +18,7 @@ import addon_utils
 import bpy
 
 from . import ui_icon
+from . import preset_ui
 from bpy.app.handlers import persistent
 from bpy.props import BoolProperty, StringProperty
 
@@ -452,9 +453,11 @@ def register():
     search.register()
     bpy.app.handlers.save_pre.append(_on_save_pre)
     bpy.app.handlers.load_post.append(_on_load_post)
+    preset_ui.register()
 
 
 def unregister():
+    preset_ui.unregister()
     ui_icon.unload()
     for h, fn in ((bpy.app.handlers.save_pre, _on_save_pre), (bpy.app.handlers.load_post, _on_load_post)):
         if fn in h:

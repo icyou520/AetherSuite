@@ -10,6 +10,7 @@ from ..trees import TREE
 from .ops import obj_network
 
 NAME = "Aether Procedural"
+LAYOUT_VERSION = 2
 _MSGBUS_OWNER = object()
 _SUPPRESS = {"until": 0.0}
 
@@ -61,6 +62,7 @@ def configure(ws, win=None):
     """Turn a Layout-style screen into the Aether Procedural pane arrangement."""
     tree = obj_network()
     if win is not None and win.workspace == ws and rebuild(win):
+        ensure_sheet_pane(win, force=True)
         _view_setup(win.screen)
         return
     for scr in ws.screens:
@@ -124,6 +126,8 @@ def _finish_active(ws, win):
         configure(ws, win)
         bpy.app.timers.register(lambda: polish(win), first_interval=0.2)
     else:
+        if ws.get("apr_layout_v", 1) < LAYOUT_VERSION:
+            ensure_sheet_pane(win)
         for a in win.screen.areas:
             if a.type == "NODE_EDITOR" and a.spaces.active.tree_type == TREE and a.spaces.active.node_tree is None:
                 a.spaces.active.node_tree = obj_network()
@@ -180,7 +184,8 @@ def _on_workspace_switch():
     for win in wm.windows:
         ws = win.workspace
         if ws is not None and ws.name == NAME:
-            if ws.get("apr_needs_split") or not ws.get("apr_configured"):
+            if ws.get("apr_needs_split") or not ws.get("apr_configured") \
+                    or ws.get("apr_layout_v", 1) < LAYOUT_VERSION:
                 bpy.app.timers.register(lambda w=win, s=ws: (_finish_active(s, w), None)[1], first_interval=0.05)
             else:
                 for a in win.screen.areas:
@@ -240,6 +245,7 @@ CLASSES = (APR_OT_workspace,)
 
 
 _COLLAPSED_BUILTIN = {}
+_MISSING = object()
 _BUILTIN_TOOL_PANELS = (
     ("VIEW3D_PT_active_tool_duplicate", 200, True),
     ("VIEW3D_PT_active_tool", 201, True),
@@ -251,39 +257,126 @@ _BUILTIN_TOOL_PANELS = (
 )
 
 
+def in_apr_pane(context):
+    """True inside a Properties pane of the Aether Procedural workspace (Parameters or Spreadsheet)."""
+    a, ws = context.area, context.workspace
+    return a is not None and a.type == "PROPERTIES" and ws is not None and ws.name.startswith(NAME)
+
+
+def _hidden_poll(orig):
+    def poll(cls, context):
+        if in_apr_pane(context):
+            return False
+        return True if orig is None else orig.__func__(cls, context)
+    return classmethod(poll)
+
+
 def _collapse_builtin_panels():
-    """Push Blender's built-in Active Tool / Options / Workspace panels below Aether Parameters and default them closed."""
+    """Hide Blender's Active Tool / Options / Workspace panels in the Aether panes; elsewhere push them
+    below Aether Parameters and default them closed."""
     for name, order, close in _BUILTIN_TOOL_PANELS:
         cls = getattr(bpy.types, name, None)
         if cls is None:
             continue
         orig_opts = set(getattr(cls, "bl_options", set()))
         orig_order = getattr(cls, "bl_order", 0)
+        own_poll = cls.__dict__.get("poll", _MISSING)
         new_opts = (orig_opts | {"DEFAULT_CLOSED"}) if close else set(orig_opts)
         if close and "HIDE_HEADER" in new_opts:
             new_opts.discard("HIDE_HEADER")
         try:
-            _COLLAPSED_BUILTIN[name] = (orig_opts, orig_order)
+            _COLLAPSED_BUILTIN[name] = (orig_opts, orig_order, own_poll)
             bpy.utils.unregister_class(cls)
             cls.bl_options = new_opts
             cls.bl_order = order
+            inherited = getattr(cls, "poll", None)
+            cls.poll = _hidden_poll(inherited if hasattr(inherited, "__func__") else None)
             bpy.utils.register_class(cls)
         except Exception:
             _COLLAPSED_BUILTIN.pop(name, None)
 
 
 def _restore_builtin_panels():
-    for name, (orig_opts, orig_order) in list(_COLLAPSED_BUILTIN.items()):
+    for name, (orig_opts, orig_order, own_poll) in list(_COLLAPSED_BUILTIN.items()):
         cls = getattr(bpy.types, name, None)
         if cls is not None:
             try:
                 bpy.utils.unregister_class(cls)
                 cls.bl_options = set(orig_opts)
                 cls.bl_order = orig_order
+                if own_poll is _MISSING:
+                    del cls.poll
+                else:
+                    cls.poll = own_poll
                 bpy.utils.register_class(cls)
             except Exception:
                 pass
     _COLLAPSED_BUILTIN.clear()
+
+
+# --------------------------------------------------------------------------- spreadsheet pane
+
+def sheet_area(scr):
+    from .spreadsheet import MARKER
+    for a in scr.areas:
+        if a.type == "PROPERTIES":
+            sp = a.spaces.active
+            if sp.use_pin_id and sp.pin_id is not None and sp.pin_id.name == MARKER:
+                return a
+    return None
+
+
+def ensure_sheet_pane(win, force=False):
+    """Split the scene view into Scene View over a Geometry Spreadsheet pane (once per workspace unless forced)."""
+    from .spreadsheet import marker
+    ws = win.workspace if win is not None else None
+    if ws is None or not ws.name.startswith(NAME):
+        return False
+    scr = win.screen
+    if sheet_area(scr) is not None:
+        ws["apr_layout_v"] = LAYOUT_VERSION
+        return True
+    if not force and ws.get("apr_layout_v", 1) >= LAYOUT_VERSION:
+        return False
+    view = max((a for a in scr.areas if a.type == "VIEW_3D"), key=lambda a: a.width * a.height, default=None)
+    if view is None:
+        return False
+    before = set(a.as_pointer() for a in scr.areas)
+    try:
+        with bpy.context.temp_override(window=win, screen=scr, area=view, region=_win_region(view)):
+            bpy.ops.screen.area_split(direction="HORIZONTAL", factor=0.32)
+    except Exception as e:
+        print("[Aether Procedural] could not add the spreadsheet pane:", e)
+        return False
+    new = [a for a in scr.areas if a.as_pointer() not in before]
+    if len(new) != 1:
+        return False
+    sheet = min((new[0], view), key=lambda a: a.height)
+    sheet.ui_type = "PROPERTIES"
+    sp = sheet.spaces.active
+    try:
+        sp.context = "TOOL"
+    except Exception:
+        pass
+    sp.pin_id = marker()
+    sp.use_pin_id = True
+    ws["apr_layout_v"] = LAYOUT_VERSION
+    bpy.app.timers.register(lambda: _sheet_chrome(win), first_interval=0.1)
+    return True
+
+
+def _sheet_chrome(win):
+    # Region toggles crash on an area converted in the same call, so this runs once it has drawn.
+    try:
+        a = sheet_area(win.screen)
+        if a is not None:
+            sp = a.spaces.active
+            for attr in ("show_region_navigation_bar", "show_region_header"):
+                if hasattr(sp, attr):
+                    setattr(sp, attr, False)
+    except Exception as e:
+        print("[Aether Procedural] spreadsheet pane chrome skipped:", e)
+    return None
 
 
 def register():

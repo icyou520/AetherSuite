@@ -2,7 +2,7 @@
 
 import importlib
 
-MODULES = ("util", "ops", "network", "panels", "spreadsheet", "presets_browser", "overlay", "gizmos", "workspace", "keymap")
+MODULES = ("util", "ops", "network", "panels", "spreadsheet", "presets_browser", "overlay", "gizmos", "workspace", "ladder", "keymap")
 _mods = []
 
 

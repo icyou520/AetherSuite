@@ -1695,82 +1695,102 @@ class AETHER_PT_main(bpy.types.Panel):
     def draw(self, context):
         layout = self.layout
         s = context.scene.aether_smoke
+        has_rig = bool(s.volume_obj and s.volume_obj.name in bpy.data.objects)
 
-        # Hardware badge (zero Metal calls inside Blender's GUI process!)
-        hdr = layout.box()
-        row = hdr.row(align=True)
-        row.label(text=f"GPU: {_get_gpu_label()}", icon="MEMORY")
+        box = layout.box()
+        col = box.column(align=True)
+        col.prop(s, "quality", text="Detail")
+        row = col.row(align=True)
+        row.prop(s, "frame_start", text="Start")
+        row.prop(s, "frame_end", text="End")
+        box.separator(factor=0.3)
+        row = preset_ui.go_row(box)
+        if has_rig:
+            preset_ui.go(row, "aether.resimulate", "Simulate", "PLAY")
+        else:
+            preset_ui.go(row, "aether.create_and_sim", "Create & Simulate", "PLAY")
+        row = box.row(align=True)
+        row.scale_y = 1.2
+        if _LIVE.running:
+            row.operator("aether.toggle_live", text="Stop Live Interactive", icon="PAUSE", depress=True)
+            row.operator("aether.live_reset", text="", icon="LOOP_BACK")
+        else:
+            row.operator("aether.toggle_live", text="Live Interactive", icon="PLAY")
+        preset_ui.stats_line(box, s.last_stats)
+        preset_ui.hint(box, f"GPU: {_get_gpu_label()}", "MEMORY")
 
-        # Preset selector + info card
         items = [(p["id"], p["name"].split(" / ")[0]) for p in presets.PRESETS]
         preset_ui.object_presets(layout, "aether.object_preset", items, _emitter_targets(context),
                                  need="Select an object to emit from", title="Make Selected an Emitter")
-        qol.draw(layout, context, QOL)
-        preset_ui.scene_presets(layout, "aether.demo_preset", items,
-                                note="Builds its own emitter and domain at the 3D cursor")
-        prow = layout.row(align=True)
-        prow.label(text=f"Current: {presets.get_preset(s.preset_id)['name']}", icon="MOD_FLUIDSIM")
-        prow.operator("aether.apply_preset", text="", icon="LOOP_BACK")
 
-        # Quality & Frame Range
-        qbox = layout.box()
-        qbox.prop(s, "quality", text="Detail")
-        frow = qbox.row(align=True)
-        frow.prop(s, "frame_start", text="Start")
-        frow.prop(s, "frame_end", text="End")
+        col = preset_ui.section_split(layout, "aether_smoke_emitter", "Emitter", "OUTLINER_OB_FORCE_FIELD")
+        if col is not None:
+            row = col.row(align=True)
+            row.label(text=presets.get_preset(s.preset_id)["name"], icon="MOD_FLUIDSIM")
+            row.operator("aether.apply_preset", text="", icon="LOOP_BACK")
+            col.prop(s, "volume_obj")
+            col.prop(s, "emitter_obj")
+            col.operator("aether.use_selected_emitter", icon="EYEDROPPER")
+            if fieldmask.has_field(s.emitter_obj):
+                fieldmask.draw_picker(col, s, s.emitter_obj)
+                col.prop(s, "emitter_field")
+                if s.emitter_field:
+                    col.prop(s, "field_points")
+            col.separator(factor=0.3)
+            col.prop(s, "emit_density")
+            col.prop(s, "emit_temp_c")
+            col.prop(s, "emit_fuel")
+            col.prop(s, "emit_vel")
+            col.prop(s, "emit_radial")
+            col.prop(s, "emit_noise")
+            col.prop(s, "emit_end_frame")
 
-        # Hero Action Buttons: Bake Sequence + Live Interactive Mode!
-        act = layout.column(align=True)
-        act.scale_y = 1.55
-        has_rig = bool(s.volume_obj and s.volume_obj.name in bpy.data.objects)
-        if has_rig:
-            act.operator("aether.resimulate", text="Simulate Timeline (Metal GPU)", icon="RENDER_ANIMATION")
-        else:
-            act.operator("aether.create_and_sim", text="Create & Simulate Smoke", icon="MOD_FLUIDSIM")
-
-        lrow = layout.row(align=True)
-        lrow.scale_y = 1.35
-        if _LIVE.running:
-            lrow.operator("aether.toggle_live", text="Stop Live Interactive", icon="PAUSE", depress=True)
-            lrow.operator("aether.live_reset", text="", icon="LOOP_BACK")
-        else:
-            lrow.operator("aether.toggle_live", text="Live Interactive Smoke", icon="PLAY")
-
-        if s.last_stats:
-            sbox = layout.box()
-            sbox.scale_y = 0.85
-            sbox.label(text=s.last_stats, icon="TIME")
-
-        # Always-visible Colliders Box (Static + Moving + Live Drag!)
-        cbox = layout.box()
-        cbox.label(text=f"Colliders ({len(s.colliders)}) — Move to Push Smoke", icon="MOD_PHYSICS")
-        crow = cbox.row(align=True)
-        crow.scale_y = 1.15
-        crow.operator("aether.add_collider", text="Add Selected Mesh", icon="ADD")
-        if len(s.colliders):
-            crow.operator("aether.clear_colliders", text="", icon="TRASH")
-        for idx, item in enumerate(s.colliders):
-            if item.obj:
-                irow = cbox.row(align=True)
-                irow.label(text=item.obj.name, icon="MESH_CUBE")
-                op = irow.operator("aether.remove_collider", text="", icon="X")
-                op.index = idx
-        ccol = cbox.column(align=True)
-        ccol.use_property_split = True
-        ccol.prop(s, "collider_vel_scale")
-        ccol.prop(s, "auto_resim_on_move")
-
-        # Instant Live Shader & Cinema Render Look-Dev (no re-sim!)
-        sh_box = layout.box()
-        sh_hdr = sh_box.row()
-        sh_hdr.prop(
-            s, "show_shader",
-            icon="TRIA_DOWN" if s.show_shader else "TRIA_RIGHT",
-            emboss=False,
-        )
-        if s.show_shader:
-            col = sh_box.column(align=True)
+        header, body = layout.panel("aether_smoke_colliders", default_closed=not len(s.colliders))
+        header.label(text=f"Colliders ({len(s.colliders)})", icon="MOD_PHYSICS")
+        if body is not None:
+            row = body.row(align=True)
+            row.operator("aether.add_collider", text="Add Selected Mesh", icon="ADD")
+            if len(s.colliders):
+                row.operator("aether.clear_colliders", text="", icon="TRASH")
+            for idx, item in enumerate(s.colliders):
+                if item.obj:
+                    irow = body.row(align=True)
+                    irow.label(text=item.obj.name, icon="MESH_CUBE")
+                    irow.operator("aether.remove_collider", text="", icon="X").index = idx
+            col = body.column()
             col.use_property_split = True
+            col.use_property_decorate = False
+            col.prop(s, "collider_vel_scale")
+            col.prop(s, "auto_resim_on_move")
+
+        col = preset_ui.section_split(layout, "aether_smoke_physics", "Physics", "PHYSICS", closed=True)
+        if col is not None:
+            col.prop(s, "domain_size")
+            col.prop(s, "lifetime_sec")
+            col.prop(s, "buoyancy")
+            col.prop(s, "smoke_weight")
+            col.prop(s, "fuel_burn_rate")
+            col.prop(s, "expansion")
+            col.prop(s, "wind")
+            col.prop(s, "wind_gust")
+            col.prop(s, "closed_floor")
+            col.prop(s, "closed_walls")
+
+        col = preset_ui.section_split(layout, "aether_smoke_detail", "Turbulence Detail", "FORCE_TURBULENCE",
+                                      closed=True)
+        if col is not None:
+            col.prop(s, "curl_strength")
+            col.prop(s, "curl_scale")
+            col.prop(s, "turb_cool_boost")
+            col.prop(s, "disturbance")
+            col.prop(s, "disturb_scale")
+            col.prop(s, "shredding")
+            col.prop(s, "vorticity")
+            col.prop(s, "wisp_sharpen")
+
+        col = preset_ui.section_split(layout, "aether_smoke_look", "Look (no re-sim)", "SHADING_RENDERED",
+                                      closed=True)
+        if col is not None:
             col.prop(s, "smoke_color")
             col.prop(s, "shader_density")
             col.prop(s, "shader_density_contrast")
@@ -1782,80 +1802,19 @@ class AETHER_PT_main(bpy.types.Panel):
             col.prop(s, "shader_emission_strength")
             if s.shader_emission_strength > 0.001:
                 col.prop(s, "shader_emission_color")
-            col.separator(factor=0.35)
-            rrow = sh_box.row(align=True)
-            rrow.operator("aether.optimize_render", text="Multi-Scatter", icon="RENDER_STILL")
-            rrow.operator("aether.add_rim_light", text="Rim Backlight", icon="LIGHT_AREA")
+            row = col.row(align=True)
+            row.operator("aether.optimize_render", text="Multi-Scatter", icon="RENDER_STILL")
+            row.operator("aether.add_rim_light", text="Rim Backlight", icon="LIGHT_AREA")
 
-        # Multi-Scale Micro-Solvers & Real-World Physics Drawer
-        ph_box = layout.box()
-        ph_hdr = ph_box.row()
-        ph_hdr.prop(
-            s, "show_physics",
-            icon="TRIA_DOWN" if s.show_physics else "TRIA_RIGHT",
-            emboss=False,
-            text="Aether Micro-Solvers & Real-World",
-        )
-        if s.show_physics:
-            col = ph_box.column(align=True)
-            col.use_property_split = True
-            col.prop(s, "domain_size")
-            col.prop(s, "emit_temp_c")
-            col.prop(s, "lifetime_sec")
-            col.prop(s, "wind")
-            col.prop(s, "wind_gust")
-            col.separator(factor=0.35)
-            col.label(text="Multi-Scale Fluid Micro-Solvers:", icon="FORCE_TURBULENCE")
-            col.prop(s, "curl_strength")
-            col.prop(s, "curl_scale")
-            col.prop(s, "turb_cool_boost")
-            col.prop(s, "disturbance")
-            col.prop(s, "disturb_scale")
-            col.prop(s, "shredding")
-            col.prop(s, "vorticity")
-            col.prop(s, "wisp_sharpen")
-            col.separator(factor=0.35)
-            col.prop(s, "buoyancy")
-            col.prop(s, "smoke_weight")
-            col.prop(s, "fuel_burn_rate")
-            col.prop(s, "expansion")
-            col.prop(s, "closed_floor")
-            col.prop(s, "closed_walls")
+        col = preset_ui.section_split(layout, "aether_smoke_solver", "Solver", "PREFERENCES", closed=True)
+        if col is not None:
             col.prop(s, "substeps")
             col.prop(s, "pressure_iters")
-
-        # Emitter Settings Drawer
-        em_box = layout.box()
-        em_hdr = em_box.row()
-        em_hdr.prop(
-            s, "show_emitter",
-            icon="TRIA_DOWN" if s.show_emitter else "TRIA_RIGHT",
-            emboss=False,
-        )
-        if s.show_emitter:
-            col = em_box.column(align=True)
-            col.use_property_split = True
-            col.prop(s, "volume_obj")
-            col.prop(s, "emitter_obj")
-            col.operator("aether.use_selected_emitter", icon="EYEDROPPER")
-            if fieldmask.has_field(s.emitter_obj):
-                box = em_box.box()
-                fieldmask.draw_picker(box, s, s.emitter_obj)
-                box.prop(s, "emitter_field")
-                if s.emitter_field:
-                    box.prop(s, "field_points")
-                col = em_box.column(align=True)
-                col.use_property_split = True
-            col.separator(factor=0.3)
-            col.prop(s, "emit_density")
-            col.prop(s, "emit_temp_c")
-            col.prop(s, "emit_fuel")
-            col.prop(s, "emit_vel")
-            col.prop(s, "emit_radial")
-            col.prop(s, "emit_noise")
-            col.prop(s, "emit_end_frame")
-            col.separator(factor=0.3)
             col.prop(s, "cache_dir")
+
+        qol.draw(layout, context, QOL)
+        preset_ui.scene_presets(layout, "aether.demo_preset", items,
+                                note="Builds its own emitter and domain at the 3D cursor")
 
 
 CLASSES = (
@@ -1886,9 +1845,11 @@ def register():
         bpy.app.handlers.depsgraph_update_post.append(_on_depsgraph_update)
     if _on_load_pre not in bpy.app.handlers.load_pre:
         bpy.app.handlers.load_pre.append(_on_load_pre)
+    preset_ui.register()
 
 
 def unregister():
+    preset_ui.unregister()
     ui_icon.unload()
     _LIVE.stop()
     if bpy.app.timers.is_registered(_live_timer_callback):

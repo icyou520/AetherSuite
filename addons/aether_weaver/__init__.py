@@ -411,28 +411,14 @@ class AV_PT_main(bpy.types.Panel):
         L = self.layout
         s = context.scene.aether_weaver
         if s.baking:
-            box = L.box()
-            box.progress(factor=s.progress, text=f"Baking {int(s.progress * 100)}%")
-            box.operator("aether_weaver.stop", icon="CANCEL")
+            preset_ui.baking(L, s.progress, "aether_weaver.stop")
             return
+        preset_ui.sim_bar(L, "aether_weaver.simulate", "aether_weaver.clear", s, quality=None,
+                          frames=("frame_start", "frame_end"), stats=s.last_stats)
         preset_ui.object_presets(L, "aether_weaver.object_preset",
                                  [(k, v[0]) for k, v in presets.OBJECT_PRESETS.items()], _targets(context),
                                  need="Select a mesh or curve")
-        qol.draw(L, context, QOL)
-        preset_ui.scene_presets(L, "aether_weaver.preset", [(k, v[0]) for k, v in presets.PRESETS.items()])
-        col = L.column(align=True)
-        row = col.row(align=True)
-        row.prop(s, "frame_start")
-        row.prop(s, "frame_end")
-        row = col.row(align=True)
-        row.prop(s, "substeps")
-        row.prop(s, "iterations")
-        row = L.row(align=True)
-        row.scale_y = 1.4
-        row.operator("aether_weaver.simulate", icon="PLAY")
-        row.operator("aether_weaver.clear", text="", icon="TRASH")
-        if s.last_stats:
-            L.label(text=s.last_stats, icon="TIME")
+        qol.draw_alerts(L, context, QOL)
 
 
 class _Sub:
@@ -709,6 +695,9 @@ class AV_PT_solver(_Sub, bpy.types.Panel):
         s = context.scene.aether_weaver
         L = self.layout
         col = L.column(align=True)
+        col.prop(s, "substeps")
+        col.prop(s, "iterations")
+        col.separator()
         col.prop(s, "thickness")
         col.prop(s, "max_breaks")
         col.prop(s, "time_scale")
@@ -721,6 +710,9 @@ class AV_PT_solver(_Sub, bpy.types.Panel):
 
 CLASSES = props.CLASSES + (AV_UL_items, AV_OT_list, AV_OT_simulate, AV_OT_stop, AV_OT_clear, AV_OT_object_preset, AV_OT_preset,
                            AV_PT_main, AV_PT_objects, AV_PT_spread, AV_PT_handles, AV_PT_colliders, AV_PT_forces, AV_PT_solver) \
+    + preset_ui.tail_panels("AV", "AV_PT_main", lambda c: not c.scene.aether_weaver.baking,
+                            lambda L, c: qol.draw_body(L, c, QOL), "aether_weaver.preset",
+                            lambda: [(k, v[0]) for k, v in presets.PRESETS.items()]) \
     + qol.classes(QOL)
 
 
@@ -738,9 +730,11 @@ def register():
     for h, fn in ((bpy.app.handlers.frame_change_pre, bake.frame_handler), (bpy.app.handlers.load_post, _on_load)):
         if fn not in h:
             h.append(fn)
+    preset_ui.register()
 
 
 def unregister():
+    preset_ui.unregister()
     ui_icon.unload()
     for h, fn in ((bpy.app.handlers.frame_change_pre, bake.frame_handler), (bpy.app.handlers.load_post, _on_load)):
         if fn in h:

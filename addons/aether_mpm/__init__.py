@@ -498,9 +498,8 @@ def _draw_material(col, p, s):
         col.prop(p, "yield_hardening")
     col.prop(p, "viscosity")
     col.separator()
-    row = col.row(align=True)
-    row.prop(p, "use_melt", toggle=True, icon="FREEZE")
-    row.prop(p, "use_damage", toggle=True, icon="MOD_EXPLODE")
+    col.prop(p, "use_melt")
+    col.prop(p, "use_damage")
     if p.use_melt:
         sub = col.column(align=True)
         sub.prop(p, "melt_point")
@@ -537,101 +536,92 @@ class AM_PT_main(bpy.types.Panel):
         L = self.layout
         s = context.scene.aether_mpm
         if s.baking:
-            box = L.box()
-            box.progress(factor=s.progress, text=f"Baking {int(s.progress * 100)}%")
-            box.operator("aether_mpm.stop", icon="CANCEL")
+            preset_ui.baking(L, s.progress, "aether_mpm.stop")
             return
+        preset_ui.sim_bar(L, "aether_mpm.simulate", "aether_mpm.clear", s,
+                          frames=("frame_start", "frame_end"), stats=s.last_stats)
         preset_ui.object_presets(L, "aether_mpm.object_preset",
                                  [(k, v[0]) for k, v in presets.OBJECT_PRESETS.items()],
                                  preset_apply.selected_meshes(context))
+
+        body = preset_ui.section(L, "aether_mpm_objects", "Objects", "OBJECT_DATA")
+        ob = context.active_object
+        p = ob.aether_mpm if ob is not None and ob.type == "MESH" and ob.aether_mpm.role != "NONE" else None
+        if body is not None:
+            grid = body.grid_flow(row_major=True, columns=2, align=True, even_columns=True)
+            for role, label, icon in (("DOMAIN", "Domain", "CUBE"), ("MATERIAL", "Material", "PARTICLES"),
+                                      ("EMITTER", "Emitter", "OUTLINER_OB_FORCE_FIELD"),
+                                      ("COLLIDER", "Collider", "MOD_PHYSICS")):
+                grid.operator("aether_mpm.make", text=label, icon=icon).role = role
+            grid.operator("aether_mpm.make", text="Remove", icon="X").role = "NONE"
+            if p is None:
+                preset_ui.hint(body, "Select a mesh and give it a role")
+            else:
+                col = body.box().column()
+                col.use_property_split = True
+                col.use_property_decorate = False
+                col.label(text=ob.name, icon="OBJECT_DATA")
+                col.prop(p, "role")
+                if p.role in ("MATERIAL", "EMITTER"):
+                    col.prop(p, "velocity")
+                    col.prop(p, "inherit_motion")
+                    if p.role == "EMITTER":
+                        sub = col.column(align=True)
+                        sub.prop(p, "emit_start", text="Emit Start")
+                        sub.prop(p, "emit_end", text="End")
+                    col.prop(p, "output")
+                    col.prop(p, "keep_look")
+                    if (p.output if p.output != "AUTO" else materials.default_output(p)) == "MESH":
+                        col.prop(p, "rigid_pieces")
+                    if p.role == "MATERIAL" and fieldmask.has_field(ob):
+                        fieldmask.draw_picker(col, p, ob)
+                        col.prop(p, "field_mode")
+                        if p.field_mode != "NONE":
+                            col.prop(p, "field_threshold")
+                elif p.role == "COLLIDER":
+                    col.prop(p, "collide_mode")
+                    col.prop(p, "friction")
+                    col.prop(p, "heater")
+                    sub = col.column(align=True)
+                    sub.active = p.heater
+                    sub.prop(p, "heat_temperature")
+                    sub.prop(p, "heat_rate", text="Rate")
+
+        if p is not None and p.role in ("MATERIAL", "EMITTER"):
+            col = preset_ui.section_split(L, "aether_mpm_material", f"Material · {p.material.replace('_', ' ').title()}", "MATERIAL")
+            if col is not None:
+                _draw_material(col, p, s)
+
+        col = preset_ui.section_split(L, "aether_mpm_solver", "Solver", "PHYSICS")
+        if col is not None:
+            info = bake.grid_info(context.scene)
+            col.prop(s, "resolution")
+            col.prop(s, "particle_density", text="Particles / Cell")
+            col.prop(s, "use_gpu", text="Metal GPU")
+            if info:
+                _lo, _hi, dx, dims, _o = info
+                preset_ui.hint(col, f"Grid {dims[0]}×{dims[1]}×{dims[2]} · cell {dx * 100:.2f} cm", "MESH_GRID")
+            else:
+                col.label(text="No Domain: select a box, press Domain", icon="ERROR")
+        col = preset_ui.section_split(L, "aether_mpm_forces", "Forces & Limits", "FORCE_FORCE", closed=True)
+        if col is not None:
+            col.prop(s, "gravity")
+            col.prop(s, "floor_friction")
+            col.prop(s, "damping")
+            col.prop(s, "speed_limit")
+            col.prop(s, "wind_drag")
+            col.prop(s, "cfl")
+        col = preset_ui.section_split(L, "aether_mpm_air", "Air Temperature", "LIGHT_SUN", closed=True)
+        if col is not None:
+            col.prop(s, "air_temperature", text="Temperature")
+            col.prop(s, "air_cooling", text="Cooling")
+        col = preset_ui.section_split(L, "aether_mpm_surface", "Surface", "MOD_FLUIDSIM", closed=True)
+        if col is not None:
+            col.prop(s, "surface_radius", text="Radius")
+            col.prop(s, "surface_smoothing", text="Smoothing")
+
         qol.draw(L, context, QOL)
         preset_ui.scene_presets(L, "aether_mpm.preset", [(k, v[0]) for k, v in presets.PRESETS.items()])
-
-        box = L.box()
-        box.label(text="Objects", icon="OBJECT_DATA")
-        grid = box.grid_flow(columns=2, align=True)
-        for role, label, icon in (("DOMAIN", "Domain", "CUBE"), ("MATERIAL", "Material", "PARTICLES"),
-                                  ("EMITTER", "Emitter", "OUTLINER_OB_FORCE_FIELD"),
-                                  ("COLLIDER", "Collider", "MOD_PHYSICS")):
-            grid.operator("aether_mpm.make", text=label, icon=icon).role = role
-        grid.operator("aether_mpm.make", text="Remove", icon="X").role = "NONE"
-        ob = context.active_object
-        if ob is not None and ob.type == "MESH" and ob.aether_mpm.role != "NONE":
-            p = ob.aether_mpm
-            col = box.column(align=True)
-            col.prop(p, "role")
-            if p.role in ("MATERIAL", "EMITTER"):
-                col.prop(p, "velocity")
-                col.prop(p, "inherit_motion", icon="ANIM")
-                if p.role == "EMITTER":
-                    row = col.row(align=True)
-                    row.prop(p, "emit_start")
-                    row.prop(p, "emit_end")
-                col.separator()
-                col.prop(p, "output")
-                col.prop(p, "keep_look")
-                if (p.output if p.output != "AUTO" else materials.default_output(p)) == "MESH":
-                    col.prop(p, "rigid_pieces")
-                if p.role == "MATERIAL" and fieldmask.has_field(ob):
-                    fb = box.box()
-                    fieldmask.draw_picker(fb, p, ob)
-                    fb.prop(p, "field_mode")
-                    if p.field_mode != "NONE":
-                        fb.prop(p, "field_threshold")
-                mbox = box.box()
-                mbox.label(text="Material", icon="MATERIAL")
-                _draw_material(mbox.column(align=True), p, s)
-            elif p.role == "COLLIDER":
-                col.prop(p, "collide_mode")
-                col.prop(p, "friction")
-                row = col.row(align=True)
-                row.prop(p, "heater", toggle=True, icon="LIGHT_SUN")
-                sub = row.row(align=True)
-                sub.active = p.heater
-                sub.prop(p, "heat_temperature")
-                sub.prop(p, "heat_rate", text="Rate")
-
-        info = bake.grid_info(context.scene)
-        box = L.box()
-        box.label(text="Solver", icon="PHYSICS")
-        box.prop(s, "quality")
-        box.prop(s, "resolution")
-        if info:
-            _lo, _hi, dx, dims, _o = info
-            box.label(text=f"Grid {dims[0]}×{dims[1]}×{dims[2]} · cell {dx * 100:.2f} cm", icon="MESH_GRID")
-        else:
-            box.label(text="No Domain: select a box, press Domain", icon="ERROR")
-        box.prop(s, "particle_density")
-        row = box.row(align=True)
-        row.prop(s, "frame_start")
-        row.prop(s, "frame_end")
-        col = box.column(align=True)
-        col.prop(s, "gravity")
-        col.prop(s, "floor_friction")
-        col.prop(s, "damping")
-        col.prop(s, "speed_limit")
-        col.prop(s, "cfl")
-        col.prop(s, "wind_drag")
-        col = box.column(align=True)
-        col.prop(s, "air_temperature")
-        col.prop(s, "air_cooling")
-        box.prop(s, "use_gpu", icon="DESKTOP")
-
-        box = L.box()
-        box.label(text="Surface", icon="MOD_FLUIDSIM")
-        col = box.column(align=True)
-        col.prop(s, "surface_radius")
-        col.prop(s, "surface_smoothing")
-
-        row = L.row(align=True)
-        row.scale_y = 1.4
-        row.operator("aether_mpm.simulate", icon="PLAY")
-        row.operator("aether_mpm.clear", text="", icon="TRASH")
-        if s.last_stats:
-            col = L.column(align=True)
-            parts = s.last_stats.split(" · ")
-            for i, part in enumerate(parts):
-                col.label(text=part, icon="TIME" if i == 0 else "BLANK1")
 
 
 CLASSES = (AM_ObjectSettings, AM_SceneSettings, AM_OT_make, AM_OT_simulate, AM_OT_stop, AM_OT_clear,
@@ -653,9 +643,11 @@ def register():
     for h, fn in ((bpy.app.handlers.frame_change_pre, bake.frame_handler), (bpy.app.handlers.load_post, _on_load)):
         if fn not in h:
             h.append(fn)
+    preset_ui.register()
 
 
 def unregister():
+    preset_ui.unregister()
     ui_icon.unload()
     for h, fn in ((bpy.app.handlers.frame_change_pre, bake.frame_handler), (bpy.app.handlers.load_post, _on_load)):
         if fn in h:

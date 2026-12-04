@@ -16,6 +16,7 @@ from bpy.props import (BoolProperty, CollectionProperty, EnumProperty, FloatProp
                        IntProperty, PointerProperty, StringProperty)
 
 from . import ui_icon
+from . import preset_ui
 from . import bake, fieldmask, geo, overlay, params, solvers, uses
 
 _SOLVER_ITEMS = [(s[0], s[1], s[2], s[3], i) for i, s in enumerate(solvers.SOLVERS)]
@@ -496,14 +497,16 @@ class AFD_PT_fields(bpy.types.Panel):
             if g is not None:
                 geo.draw_growth(lay, ob)
                 return
-            lay.label(text="Select a mesh to grow a field on", icon="INFO")
+            preset_ui.hint(lay, "Select a mesh to grow a field on")
             return
         f = ob.aether_field
         if geo.growth_of(ob) is not None:
             geo.draw_growth(lay, ob)
             return
         if not f.enabled or not f.layers:
-            lay.menu("AFD_MT_add", text="Add Field Layer", icon="ADD")
+            row = preset_ui.go_row(lay)
+            row.menu("AFD_MT_add", text="Add Field Layer", icon="ADD")
+            preset_ui.hint(lay, f"Grows on {ob.name}")
             return
 
         row = lay.row()
@@ -512,84 +515,81 @@ class AFD_PT_fields(bpy.types.Panel):
         col.menu("AFD_MT_add", text="", icon="ADD")
         col.operator("aether_fields.layer_remove", text="", icon="REMOVE")
         col.operator("aether_fields.layer_duplicate", text="", icon="DUPLICATE")
-
         r = lay.row(align=True)
-        r.prop(f, "overlay", toggle=True, icon="OVERLAY")
+        r.prop(f, "overlay", text="Overlay", toggle=True, icon="OVERLAY")
         sub = r.row(align=True)
         sub.active = f.overlay
-        sub.prop(f, "overlay_opacity", text="")
+        sub.prop(f, "overlay_opacity", text="Opacity", slider=True)
         sub.prop(f, "overlay_all", text="", icon="RENDERLAYERS")
 
         s = bake.active(ob)
         if s is None:
             return
-        col = lay.column(align=True)
-        col.prop(s, "preset", text="")
-        col.prop(s, "solver", text="")
-
-        b = _section(lay, f, "show_seeds", "Seeds")
-        if b:
-            b.prop(s, "seed_mode")
-            if s.seed_mode == "VGROUP":
-                b.prop_search(s, "seed_group", ob, "vertex_groups")
-            elif s.seed_mode == "OBJECT":
-                b.prop(s, "seed_object")
-                b.prop(s, "seed_radius")
-            elif s.seed_mode == "RANDOM":
-                r = b.row(align=True)
-                r.prop(s, "seed_count")
-                r.prop(s, "seed_random", text="Seed")
-                b.prop(s, "seed_radius")
-            elif s.seed_mode in ("HIGHEST", "LOWEST"):
-                b.prop(s, "seed_band", slider=True)
-
-        b = _section(lay, f, "show_solver", next(x[1] for x in solvers.SOLVERS if x[0] == s.solver))
-        if b:
-            c = b.column(align=True)
-            for key, *_ in params.PARAMS[s.solver]:
-                c.prop(s, params.prop_name(s.solver, key))
-
-        b = _section(lay, f, "show_output", "Output")
-        if b:
-            b.prop(s, "channel")
-            r = b.row(align=True)
-            r.prop(s, "low")
-            r.prop(s, "high")
-            r = b.row(align=True)
-            r.prop(s, "contrast")
-            r.prop(s, "smooth")
-            r = b.row(align=True)
-            r.prop(s, "strength")
-            r.prop(s, "invert", toggle=True)
-            b.separator()
-            b.prop(s, "output_name")
-            r = b.row(align=True)
-            r.prop(s, "write_group", toggle=True)
-            r.prop(s, "preview", toggle=True)
-            if s.preview:
-                b.operator("aether_fields.preview_view", icon="SHADING_SOLID")
-        else:
-            lay.prop(s, "channel")
-
-        r = lay.row(align=True)
-        r.prop(s, "use_scene_range", toggle=True)
+        box = lay.box()
+        col = box.column()
+        col.use_property_split = True
+        col.use_property_decorate = False
+        col.prop(s, "preset")
+        col.prop(s, "solver")
+        col.prop(s, "use_scene_range", text="Scene Frames")
         if not s.use_scene_range:
-            r.prop(s, "frame_start")
-            r.prop(s, "frame_end")
-        r = lay.row(align=True)
-        r.scale_y = 1.3
-        r.operator("aether_fields.bake", icon="FILE_REFRESH")
-        r.operator("aether_fields.bake", text="", icon="RENDERLAYERS").all = True
-        r.prop(s, "auto_bake", text="", icon="AUTO")
+            sub = col.column(align=True)
+            sub.prop(s, "frame_start")
+            sub.prop(s, "frame_end")
+        row = preset_ui.go_row(box, 1.6)
+        preset_ui.go(row, "aether_fields.bake", "Bake", "FILE_REFRESH")
+        row.operator("aether_fields.bake", text="", icon="RENDERLAYERS").all = True
+        row.prop(s, "auto_bake", text="", icon="AUTO")
         info = fieldmask.label(ob, s.name) if s.cache else ""
         if info:
-            lay.label(text=f"{info} · writes '{bake.attr_name(s)}'", icon="CHECKMARK")
+            preset_ui.hint(box, f"{info} · writes '{bake.attr_name(s)}'", "CHECKMARK")
 
-        b = _section(lay, f, "show_geo", "Grow Geometry")
-        if b:
-            geo.draw(b, context, ob, s)
+        col = preset_ui.section_split(lay, "aether_fields_seeds", "Seeds", "PARTICLES")
+        if col is not None:
+            col.prop(s, "seed_mode")
+            if s.seed_mode == "VGROUP":
+                col.prop_search(s, "seed_group", ob, "vertex_groups")
+            elif s.seed_mode == "OBJECT":
+                col.prop(s, "seed_object")
+                col.prop(s, "seed_radius")
+            elif s.seed_mode == "RANDOM":
+                col.prop(s, "seed_count")
+                col.prop(s, "seed_random", text="Random Seed")
+                col.prop(s, "seed_radius")
+            elif s.seed_mode in ("HIGHEST", "LOWEST"):
+                col.prop(s, "seed_band", slider=True)
+
+        title = next(x[1] for x in solvers.SOLVERS if x[0] == s.solver)
+        col = preset_ui.section_split(lay, "aether_fields_solver", f"Growth · {title}",
+                                      _SOLVER_ICON.get(s.solver, "FORCE_FORCE"))
+        if col is not None:
+            for key, *_ in params.PARAMS[s.solver]:
+                col.prop(s, params.prop_name(s.solver, key))
+
+        col = preset_ui.section_split(lay, "aether_fields_output", "Output", "MOD_VERTEX_WEIGHT", closed=True)
+        if col is not None:
+            col.prop(s, "channel")
+            sub = col.column(align=True)
+            sub.prop(s, "low", text="Remap Low")
+            sub.prop(s, "high", text="High")
+            col.prop(s, "contrast")
+            col.prop(s, "smooth")
+            col.prop(s, "strength")
+            col.prop(s, "invert")
+            col.separator()
+            col.prop(s, "output_name")
+            col.prop(s, "write_group")
+            col.prop(s, "preview")
+            if s.preview:
+                col.operator("aether_fields.preview_view", icon="SHADING_SOLID")
+
+        body = preset_ui.section(lay, "aether_fields_geo", "Grow Geometry", "OUTLINER_OB_CURVES", closed=True)
+        if body is not None:
+            geo.draw(body, context, ob, s)
         uses.draw(lay, context, ob)
-        lay.operator("aether_fields.remove", icon="TRASH")
+        body = preset_ui.section(lay, "aether_fields_tools", "Tools", "TOOL_SETTINGS", closed=True)
+        if body is not None:
+            body.operator("aether_fields.remove", icon="TRASH")
 
 
 # --------------------------------------------------------------------------- registration
@@ -625,9 +625,11 @@ def register():
     overlay.register()
     bpy.app.handlers.frame_change_pre.append(_on_frame)
     bpy.app.handlers.depsgraph_update_post.append(_on_depsgraph)
+    preset_ui.register()
 
 
 def unregister():
+    preset_ui.unregister()
     ui_icon.unload()
     for h, fn in ((bpy.app.handlers.frame_change_pre, _on_frame), (bpy.app.handlers.depsgraph_update_post, _on_depsgraph)):
         if fn in h:

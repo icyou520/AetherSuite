@@ -184,10 +184,12 @@ def draw(layout, context, ob):
     avail = [t for t in TARGETS if available(context, ob, t[0])]
     if not avail:
         return
-    box = layout.box()
-    box.label(text="Use In", icon="LINKED")
+    header, body = layout.panel("aether_fields_uses", default_closed=False)
+    header.label(text="Use In", icon="LINKED")
+    if body is None:
+        return
     avail.sort(key=lambda t: t[0] not in rec)
-    grid = box.grid_flow(columns=2, even_columns=True, align=True)
+    grid = body.box().grid_flow(columns=2, even_columns=True, align=True)
     for tid, label, icon, _d in avail:
         grid.operator("aether_fields.use", text=label, icon="CHECKMARK" if tid in rec else icon).target = tid
 

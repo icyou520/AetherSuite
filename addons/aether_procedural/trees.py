@@ -555,6 +555,8 @@ class APR_Node:
         ctrl = row.row(align=True)
         if has_expr:
             ctrl.prop(e, "text", text=prop.name, icon="SCRIPTPLUGINS")
+        elif _has_slider(prop):
+            ctrl.prop(self, name, slider=True)
         else:
             ctrl.prop(self, name)
 
@@ -577,6 +579,13 @@ class APR_Node:
 
 
 # --------------------------------------------------------------------- naming / children
+def _has_slider(prop):
+    if prop.type not in ("FLOAT", "INT") or getattr(prop, "array_length", 0) > 0 or prop.subtype == "COLOR":
+        return False
+    lo, hi = prop.soft_min, prop.soft_max
+    return -1e6 < lo < hi < 1e6
+
+
 def base_name(label):
     return re.sub(r"[^a-z0-9_]", "", label.lower().replace(" ", ""))
 
