@@ -16,8 +16,8 @@ This repository is intentionally structured with **100% pure, readable source co
 
 - **`addons/` (Git `main` branch)** — Pure plain-text Python (`.py`), C (`.c`/`.h`), Objective-C/C++ Metal hosts (`.m`/`.mm`), and Metal Shading Language (`.metal`) sources only. No `.dylib`, `.so`, `.metallib`, `.whl`, or `_deps/` folders exist in the repository.
 - **GitHub Releases (`v1.0.1+`)** — Cleanly separated downloadable artifacts with full `SHA256SUMS.txt`:
-  1. **`Aether_Suite_v1.0.1_Precompiled_Shaders_and_Kernels_macOS_arm64.zip`** (~110 KB) — *Only* the 7 compiled Apple Silicon Metal/C `.dylib` kernels and Metal shader files (`aether_smoke.metal` / `.metallib`), completely isolated from Python sources and third-party wheels for fast independent malware scanning (e.g., VirusTotal) or dropping into a source checkout.
-  2. **`Aether_Suite_v1.0.1_Blender5.3_macOS_arm64_Full.zip`** (~144 MB) — Full self-contained one-click install bundle (all 16 add-ons + precompiled Metal/C kernels + bundled Python 3.13 arm64 wheels for `aether_track` and `remesher_blender`, zero Xcode or external Python required). Includes Tessera dense-mesh crash / OOM / UI-freeze fixes.
+  1. **`Aether_Suite_v1.0.4_Precompiled_Shaders_and_Kernels_macOS_arm64.zip`** (~110 KB) — *Only* the 7 compiled Apple Silicon Metal/C `.dylib` kernels and Metal shader files (`aether_smoke.metal` / `.metallib`), completely isolated from Python sources and third-party wheels for fast independent malware scanning (e.g., VirusTotal) or dropping into a source checkout.
+  2. **`Aether_Suite_v1.0.4_Blender5.3_macOS_arm64_Full.zip`** (~151 MB) — Full self-contained one-click install bundle (all 16 add-ons + precompiled Metal/C kernels + bundled Python 3.13 arm64 wheels for `aether_track` and `remesher_blender`, zero Xcode or external Python required).
   3. **`SHA256SUMS.txt`** — Cryptographic SHA-256 checksums for every release archive and every individual compiled `.dylib` / shader binary.
 
 You can also inspect and rebuild every single native kernel yourself from source in ~5 seconds using `./scripts/build_native_macos.sh`.
@@ -50,7 +50,7 @@ You can also inspect and rebuild every single native kernel yourself from source
 ## Installation
 
 ### Option A — One-Click Self-Contained Install (Recommended, No Xcode Needed)
-1. Download **`Aether_Suite_v1.0.1_Blender5.3_macOS_arm64_Full.zip`** from the [Releases](https://github.com/icyou520/AetherSuite/releases) page.
+1. Download **`Aether_Suite_v1.0.4_Blender5.3_macOS_arm64_Full.zip`** from the [Releases](https://github.com/icyou520/AetherSuite/releases) page.
 2. Unzip the archive and double-click **`Install_Aether_Suite.command`** (if macOS prompts, right-click → **Open**).
 3. Launch **Blender 5.3** and press **`N`** in the 3D Viewport to access the **Aether** and **Tessera** sidebar tabs.
 
