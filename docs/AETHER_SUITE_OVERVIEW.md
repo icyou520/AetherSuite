@@ -137,7 +137,7 @@ These numbers were measured on an M1 Max, the oldest "Max" chip. M2, M3 and M4 m
 
 ### Option A — One-click install (recommended)
 
-1. Get **`Aether_Suite_v1.0.3_Blender5.3_macOS_arm64_Full.zip`** (~151 MB). It's in `prebuilt/dist/` and was tested end to end; the [Releases page](https://github.com/icyou520/AetherSuite/releases) currently has v1.0.2.
+1. Get **`Aether_Suite_v1.0.4_Blender5.3_macOS_arm64_Full.zip`** (~151 MB). It's in `prebuilt/dist/` and was tested end to end; the [Releases page](https://github.com/icyou520/AetherSuite/releases) currently has v1.0.2.
 2. Unzip it and double-click **`Install_Aether_Suite.command`**.
 3. Open Blender 5.3 and press **`N`** in the 3D Viewport. The **Aether** and **Tessera** tabs are there, and **Aether Procedural** appears in the workspace tabs along the top.
 
@@ -149,7 +149,7 @@ The installer:
 **If macOS blocks the installer** ("unidentified developer"), right-click it and choose **Open**, or run once in Terminal:
 
 ```bash
-xattr -dr com.apple.quarantine ~/Downloads/Aether_Suite_v1.0.3_Blender5.3_macOS_arm64_Full
+xattr -dr com.apple.quarantine ~/Downloads/Aether_Suite_v1.0.4_Blender5.3_macOS_arm64_Full
 ```
 
 ### Option B — Build from source (for the curious or cautious)
