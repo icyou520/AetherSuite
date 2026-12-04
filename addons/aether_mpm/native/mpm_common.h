@@ -339,7 +339,8 @@ FN V3 sand_project(V3 S, TP float *vc, float mu, float lam, float alpha, float c
     V3 e = v3(LOG(FMAX(FABS(S.x), 1e-4f)), LOG(FMAX(FABS(S.y), 1e-4f)), LOG(FMAX(FABS(S.z), 1e-4f)));
     float tr = e.x + e.y + e.z + *vc - coh;
     if (tr >= 0.0f) {
-        *vc = tr;
+        /* bounded: spray that flew apart must still push back once it lands in a pile */
+        *vc = FMIN(tr, 0.5f);
         float k = EXP(coh / 3.0f);
         return v3(k, k, k);
     }
@@ -393,6 +394,10 @@ FN M3 plasticity(TP const MatParams *mp, M3 F, TP float *s, float T, float dt) {
         float J = clampf(mdet(F), 0.2f, 5.0f);
         float c = POW(J, 1.0f / 3.0f);
         F = madd(mscale(F, phi), mscale(mid(), c * (1.0f - phi)));
+        /* melting erases compaction: slush that refreezes must not come back at the hardening cap (the time
+           step is sized for the uncompacted material) */
+        if (mp->model == M_SAND || (damage && s[1] >= 1.0f)) s[0] *= phi;
+        else if (mp->model == M_SNOW) s[0] = 1.0f + (s[0] - 1.0f) * phi;
     }
     return F;
 }

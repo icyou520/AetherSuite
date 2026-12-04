@@ -363,10 +363,14 @@ class APR_DYN_mpm_material(APR_Node, bpy.types.Node):
     MULTI = True
     IS_MERGE = True
     IS_MPM_MATERIAL = True
-    PARAMS = ("material", "output", "viscosity", "stiffness", "density",
-              ("Heat", ("temperature", "melt", "melt_point", "melt_width", "liquid_viscosity", "conductivity")))
+    PARAMS = ("material", "output", "rigid_pieces", "viscosity", "stiffness", "density",
+              ("Heat", ("temperature", "melt", "melt_point", "melt_width", "liquid_viscosity", "conductivity",
+                        "heat_attribute", "heat_rate")),
+              ("Breaking", ("breaks", "damage_strain", "damage_rate")))
     material: PR.E("Material", MPM_MATERIALS, default="SNOW", desc="MPM continuum material model for these objects")
     output: PR.E("Output", ["AUTO", "MESH", "SURFACE", "POINTS"], desc="Output representation for these objects")
+    rigid_pieces: PR.B("Rigid Pieces", False, desc="Mesh output: each separate piece keeps its shape and only moves "
+                                                   "and turns with the material around it (buttons, eyes, a carrot)")
     viscosity: PR.F("Viscosity Override (Pa·s)", 0.0, min=0.0, smax=50.0, desc="Replace the material's viscosity (0 = material default)")
     stiffness: PR.F("Stiffness (Pa)", 0.0, min=0.0, smax=5.0e6,
                     desc="Young's modulus override (packed snow ~1 MPa holds a tall snowman); 0 keeps the material's. "
@@ -379,10 +383,24 @@ class APR_DYN_mpm_material(APR_Node, bpy.types.Node):
     melt_width: PR.F("Melt Range", 0.1, min=0.01, max=0.5, desc="Temperature band over which it goes from solid to runny")
     liquid_viscosity: PR.F("Melted Viscosity", 0.0, min=0.0, smax=50.0, desc="Viscosity once melted (0 keeps the material's)")
     conductivity: PR.F("Heat Pickup", 0.0, min=0.0, smax=10.0, desc="How fast it takes on the surrounding temperature (0 keeps the material's)")
+    heat_attribute: PR.S("Heat Attribute", desc="Float point attribute (0..1) on the object's geometry, read every "
+                                                "frame: material that started near a point is warmed toward its value. "
+                                                "Animate it (Use Deforming Geometry on the Sim Object) to sweep a melt "
+                                                "front; loose points can carry heat inside the shape")
+    heat_rate: PR.F("Heat Rate", 1.0, min=0.0, smax=5.0, desc="How fast the particles take on the Heat Attribute")
+    breaks: PR.E("Breaks", _TRISTATE, desc="Cracks under strain and crumbles into loose chunks and rubble")
+    damage_strain: PR.F("Crack Strain", 0.01, min=0.001, max=0.5, desc="Stretch where cracks start (smaller = more brittle)")
+    damage_rate: PR.F("Crack Speed", 0.2, min=0.01, max=5.0, desc="How quickly cracks grow once started")
 
     def parm_visible(self, name):
+        if name == "rigid_pieces":
+            return self.output == "MESH"
         if name in ("melt_point", "melt_width", "liquid_viscosity"):
             return self.melt != "OFF"
+        if name == "heat_rate":
+            return bool(self.heat_attribute.strip())
+        if name in ("damage_strain", "damage_rate"):
+            return self.breaks == "ON"
         return True
 
 
@@ -393,7 +411,16 @@ class APR_DYN_aether_mpm(_Solver, bpy.types.Node):
     bl_icon = "MOD_PARTICLES"
     ADDON = "aether_mpm"
     PARAMS = ("material", "output", "resolution", "particle_density", "viscosity", "gravity", "use_gpu",
-              ("Air", ("air_temperature", "air_cooling")))
+              ("Air", ("air_temperature", "air_cooling")), ("Colliders", ("collider_contact", "collider_friction")),
+              ("Stability", ("speed_limit",)))
+    speed_limit: PR.F("Speed Limit (m/s)", 0.0, min=0.0, smax=50.0,
+                      desc="Cap on material speed (0 = none); a little above free fall from the top of the shape "
+                           "keeps splashes from running away")
+    collider_contact: PR.E("Contact", [("SLIDE", "Slide", "Rubs with friction"),
+                                       ("SLIP", "Slip", "Frictionless, things can lift off"),
+                                       ("STICKY", "Sticky", "Material sticks where it touches (snow on branches)")],
+                           desc="How material behaves where it touches the Collider objects")
+    collider_friction: PR.F("Friction", 0.5, min=0.0, smax=2.0, desc="Sliding friction on the Collider objects")
     air_temperature: PR.F("Air Temperature", 0.3, min=0.0, max=1.0,
                           desc="0.5 is the melting point: warm air melts materials that melt, cold air hardens them")
     air_cooling: PR.F("Air Heat Transfer", 1.0, min=0.0, smax=10.0, desc="How fast surfaces take on the air temperature")
@@ -415,6 +442,7 @@ class APR_DYN_aether_mpm(_Solver, bpy.types.Node):
         s.gravity, s.use_gpu = p["gravity"], p["use_gpu"]
         _set(s, "air_temperature", p["air_temperature"])
         _set(s, "air_cooling", p["air_cooling"])
+        _set(s, "speed_limit", p["speed_limit"])
         dom, _auto = _domain(job, objs)
         dom.aether_mpm.role = "DOMAIN"
         mats = material_map(self, "IS_MPM_MATERIAL")
@@ -444,12 +472,22 @@ class APR_DYN_aether_mpm(_Solver, bpy.types.Node):
                     a.liquid_viscosity = mp["liquid_viscosity"]
                 if mp["conductivity"] > 0.0:
                     a.conductivity = mp["conductivity"]
+                _set(a, "heat_attribute", mp["heat_attribute"].strip())
+                _set(a, "rigid_pieces", mp["output"] == "MESH" and mp["rigid_pieces"])
+                if mp["heat_attribute"].strip():
+                    a.heat_rate = mp["heat_rate"]
+                if mp["breaks"] != "PRESET":
+                    a.use_damage = mp["breaks"] == "ON"
+                if mp["breaks"] == "ON":
+                    a.damage_strain, a.damage_rate = mp["damage_strain"], mp["damage_rate"]
             a.velocity = o.velocity
             if o.role == "EMITTER":
                 a.emit_start, a.emit_end = job.start, job.end
             _field(a, o)
         for o in _role(objs, "COLLIDER"):
-            o.ob.aether_mpm.role = "COLLIDER"
+            a = o.ob.aether_mpm
+            a.role = "COLLIDER"
+            a.collide_mode, a.friction = p["collider_contact"], p["collider_friction"]
         B.simulate(bpy.context)
         job.extra["dir"] = s.cache_dir
         outs = [ob for ob in job.tmp.objects if ob.get("am_dir")]

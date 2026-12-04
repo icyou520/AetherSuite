@@ -78,7 +78,7 @@ kernel void bin_scatter(constant StepParams &sp [[buffer(0)]], device const int 
 /* One threadgroup per block: splat its particles into a (BLOCK+2)^3 tile in threadgroup memory, then add the
    tile to the grid once (neighbouring tiles overlap by 2 nodes, hence the device atomics on flush). Sums are
    fixed point: Apple GPUs before M2 have no native float atomics, and integer sums are order independent. */
-FN int fx32(float v, float q) { return (int)clamp(v * q, -2.0e9f, 2.0e9f); }
+FN int fx32(float v, float q) { return (int)rint(clamp(v * q, -2.0e9f, 2.0e9f)); }
 
 kernel void p2g(constant StepParams &sp [[buffer(0)]], device const float *X [[buffer(1)]],
                 device const float *V [[buffer(2)]], device const float *C [[buffer(3)]],

@@ -266,6 +266,7 @@ class Source:
         self.mesh = None
         self.m0 = 0
         self.field = None
+        self.heat = None
 
 
 _active = None  # the bake in progress: a second one would delete its cache folder (and in MPM resize its GPU buffers)
@@ -401,7 +402,7 @@ class Bake:
             if mu > 0:
                 self.visc_dt = min(self.visc_dt, 0.12 * src.p.density * self.dx ** 2 / mu)
             rho_max = max(rho_max, src.p.density)
-            self.heat |= src.p.use_melt
+            self.heat |= src.p.use_melt or bool(src.p.heat_attribute.strip())
             self.damage |= src.p.use_damage
         self.heat |= any(ob.aether_mpm.heater for ob, *_ in self.colliders)
 
@@ -413,6 +414,7 @@ class Bake:
                 p0 = self.n
                 self._add(src, src.points, self._start_velocity(src, src.points))
                 self._field_setup(src, p0, self.n)
+                self._heat_setup(src, p0, self.n)
             if src.markers is not None:
                 src.m0 = self.m
                 k = len(src.markers)
@@ -529,6 +531,39 @@ class Bake:
             eng.V[idx, :3] = (b - a) / self.frame_dt
             eng.C[idx] = 0.0
         eng.invalidate()
+
+    def _heat_setup(self, src, p0, p1):
+        """Heat Attribute: each particle follows the attribute on the mesh vertex it started nearest to (loose
+        vertices count, so a mesh can carry interior heat points)."""
+        src.heat = None
+        name = src.p.heat_attribute.strip()
+        me = getattr(src.ob, "data", None)
+        if not name or p1 <= p0 or me is None or not hasattr(me, "attributes"):
+            return
+        a = me.attributes.get(name)
+        if a is None or a.domain != "POINT" or a.data_type != "FLOAT":
+            print(f"[Aether MPM] {src.ob.name}: no float point attribute '{name}'")
+            return
+        rest = self.eng.X[p0:p1, :3].astype(np.float64)
+        src.heat = dict(sl=slice(p0, p1), near=_nearest_vertex(src.ob, rest), name=name, nv=len(me.vertices))
+        self._heat_update(src)
+
+    def _heat_update(self, src):
+        """Warm the particles toward their vertex's current Heat Attribute value (heats only, never cools)."""
+        hd = src.heat
+        me = src.ob.data
+        a = me.attributes.get(hd["name"])
+        if a is None or len(me.vertices) != hd["nv"]:
+            return
+        vals = np.empty(hd["nv"], np.float32)
+        a.data.foreach_get("value", vals)
+        target = vals[hd["near"]]
+        T = self.eng.V[hd["sl"], 3]
+        k = 1.0 - math.exp(-4.0 * max(src.p.heat_rate, 0.0) * self.frame_dt)
+        up = target > T
+        if up.any():
+            T[up] += (target[up] - T[up]) * k
+            self.eng.invalidate()
 
     def _emit(self, src):
         M = np.array(src.ob.matrix_world, np.float32)
@@ -649,6 +684,8 @@ class Bake:
             for src in self.sources:
                 if getattr(src, "field", None) is not None:
                     self._field_update(src, f)
+                if getattr(src, "heat", None) is not None:
+                    self._heat_update(src)
             for e in self.emitters:
                 if e.p.inherit_motion and anim.is_animated(e.ob):
                     c = np.array(e.ob.matrix_world.translation, np.float64)[None]
@@ -673,6 +710,8 @@ class Bake:
                     dt = span / k
                     sp.dt = dt
                     sp.vmax = 0.9 * self.dx / dt
+                    if self.s.speed_limit > 0.0:
+                        sp.vmax = min(sp.vmax, self.s.speed_limit)
                     sp.n_particles = self.n
                     self.gpu_ms += eng.run(sp, k, t / self.frame_dt, dt / self.frame_dt)
                     self.vmax = max(eng.max_speed(), 0.05)
@@ -764,8 +803,9 @@ def _points_tree(mat_):
     return ng
 
 
-def _surface_tree(mat_, radius, with_temperature):
-    """Particles -> fog volume -> smoothed surface; the particles' temperature is copied onto the surface."""
+def _surface_tree(mat_, radius, attrs=()):
+    """Particles -> fog volume -> smoothed surface; the named particle attributes (temperature, damage) are
+    copied onto the surface."""
     ng = _new_tree("AM_Surface")
     N, L = ng.nodes, ng.links
     gi, go = N.new("NodeGroupInput"), N.new("NodeGroupOutput")
@@ -804,13 +844,14 @@ def _surface_tree(mat_, radius, with_temperature):
         L.new(out, setp.inputs["Geometry"])
         L.new(blur.outputs["Value"], setp.inputs["Position"])
         out = setp.outputs["Geometry"]
-        if with_temperature:
+        if attrs:
             near = N.new("GeometryNodeSampleNearest")
             near.domain = "POINT"
             L.new(gi.outputs[0], near.inputs["Geometry"])
+        for name in attrs:
             temp = N.new("GeometryNodeInputNamedAttribute")
             temp.data_type = "FLOAT"
-            temp.inputs["Name"].default_value = "temperature"
+            temp.inputs["Name"].default_value = name
             si = N.new("GeometryNodeSampleIndex")
             si.data_type = "FLOAT"
             si.domain = "POINT"
@@ -820,7 +861,7 @@ def _surface_tree(mat_, radius, with_temperature):
             st = N.new("GeometryNodeStoreNamedAttribute")
             st.data_type = "FLOAT"
             st.domain = "POINT"
-            st.inputs["Name"].default_value = "temperature"
+            st.inputs["Name"].default_value = name
             L.new(out, st.inputs["Geometry"])
             L.new(si.outputs["Value"], st.inputs["Value"])
             out = st.outputs["Geometry"]
@@ -871,11 +912,16 @@ def build_outputs(scene, folder, sources):
         if src.kind == "POINTS":
             ob.modifiers.new("Aether MPM", "NODES").node_group = _points_tree(_look(src))
         elif src.kind == "SURFACE" or src.mesh is None:
+            p = src.p
+            attrs = [n for n, on in (("temperature", p.use_melt or p.model == "FLUID" or p.heat_attribute.strip()),
+                                     ("damage", p.use_damage)) if on]
             ob.modifiers.new("Aether MPM", "NODES").node_group = _surface_tree(
-                _look(src), r * scene.aether_mpm.surface_radius, src.p.use_melt or src.p.model == "FLUID")
+                _look(src), r * scene.aether_mpm.surface_radius, attrs)
         ob["am_dir"] = folder
         ob["am_obj"] = src.index
         ob["am_kind"] = "MESH" if src.mesh is not None else src.kind
+        if src.mesh is not None and src.p.rigid_pieces:
+            ob["am_rigid"] = 1
         ob["am_radius"] = r
         src.ob.hide_viewport = src.ob.hide_render = True
         src.ob["am_hidden"] = True
@@ -940,6 +986,44 @@ def _frame_path(folder, f):
     return os.path.join(folder, f"f_{(fs[0] if f < fs[0] else fs[-1]):04d}.npz")
 
 
+def _pieces(me):
+    """Connected piece id per vertex."""
+    n = len(me.vertices)
+    lab = np.arange(n)
+    e = np.empty(len(me.edges) * 2, np.int64)
+    me.edges.foreach_get("vertices", e)
+    e = e.reshape(-1, 2)
+    while len(e):
+        a, b = lab[e[:, 0]], lab[e[:, 1]]
+        m = np.minimum(a, b)
+        np.minimum.at(lab, e[:, 0], m)
+        np.minimum.at(lab, e[:, 1], m)
+        lab = lab[lab]
+        if (lab[e[:, 0]] == lab[e[:, 1]]).all():
+            break
+    return np.unique(lab, return_inverse=True)[1]
+
+
+def _rigid_fit(me, folder, st, m0, nm, lo, span, co):
+    """Rigid Pieces: move each piece's rest shape (first cached frame) onto its markers with the best-fit
+    rotation and translation (Kabsch), so sub-cell parts tumble with the flow without stretching."""
+    def load():
+        fs = sorted(n for n in os.listdir(folder) if n.startswith("f_") and n.endswith(".npz"))
+        rest = np.load(os.path.join(folder, fs[0]))["mk"][m0:m0 + nm].astype(np.float64) / Q * span + lo
+        return _pieces(me), rest
+    lab, rest = _get(("rigid", folder, m0, nm), load, limit=64)
+    out = np.empty_like(co)
+    for k in range(lab.max() + 1 if len(lab) else 0):
+        i = np.flatnonzero(lab == k)
+        r, c = rest[i], co[i].astype(np.float64)
+        rc, cc = r.mean(0), c.mean(0)
+        U, _s, Vt = np.linalg.svd((r - rc).T @ (c - cc))
+        d = np.sign(np.linalg.det(U @ Vt))
+        R = (U @ np.diag((1.0, 1.0, d)) @ Vt).T
+        out[i] = (r - rc) @ R.T + cc
+    return out
+
+
 def update(scene):
     f = scene.frame_current
     for ob in [o for o in scene.objects if o.get("am_dir") and o.type == "MESH"]:
@@ -964,6 +1048,8 @@ def update(scene):
             if "mk" not in fr or len(me.vertices) != nm:
                 continue
             co = fr["mk"][m0:m0 + nm].astype(np.float32) / Q * span + lo
+            if ob.get("am_rigid"):
+                co = _rigid_fit(me, folder, st, m0, nm, lo, span, co)
             me.vertices.foreach_set("co", co.ravel())
             me.update()
             continue

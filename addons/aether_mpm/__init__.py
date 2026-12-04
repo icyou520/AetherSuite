@@ -103,6 +103,10 @@ class AM_ObjectSettings(bpy.types.PropertyGroup):
                                     description="Fluid viscosity once melted above Melting Point (0.1 runny, 10 thick)")
     conductivity: FloatProperty(name="Heat Pickup", default=1.0, min=0.0, soft_max=10.0,
                                 description="How fast the material takes on the temperature around it")
+    heat_attribute: StringProperty(name="Heat Attribute",
+                                   description="Float point attribute (0..1) on this object's mesh, read every frame: "
+                                               "material that started near a vertex is warmed toward its value. "
+                                               "Animate it (with Use Deforming Geometry) to sweep a melt front")
     use_damage: BoolProperty(name="Breaks", description="Cracks under strain and crumbles into loose rubble")
     damage_strain: FloatProperty(name="Crack Strain", default=0.01, min=0.001, max=0.5, precision=3,
                                  description="Stretch where cracks start (smaller = more brittle)")
@@ -118,6 +122,9 @@ class AM_ObjectSettings(bpy.types.PropertyGroup):
                          description="How the simulated MPM particles are turned back into Blender geometry (Auto, Mesh, Surface, or Points)")
     keep_look: BoolProperty(name="Keep My Material", default=True,
                             description="Render the result with the object's own material instead of the preset's")
+    rigid_pieces: BoolProperty(name="Rigid Pieces", default=False,
+                               description="Mesh output: each separate piece keeps its shape and only moves and "
+                                           "turns with the material around it (buttons, eyes, a carrot nose)")
     emit_start: IntProperty(name="Emit Start", default=1, description="First frame this MPM Emitter spawns material")
     emit_end: IntProperty(name="Emit End", default=100, description="Last frame this MPM Emitter spawns material")
     friction: FloatProperty(name="Friction", default=0.5, min=0.0, soft_max=2.0,
@@ -131,7 +138,8 @@ class AM_ObjectSettings(bpy.types.PropertyGroup):
     heat_temperature: FloatProperty(name="Heat", default=1.0, min=0.0, max=1.0,
                                     description="Temperature of the heater surface (0.5 = melting point)")
     heat_rate: FloatProperty(name="Heat Rate", default=1.0, min=0.0, soft_max=5.0,
-                             description="Speed at which this Heater transfers heat to touching MPM material")
+                             description="Speed of heat transfer: from this Heater to touching material, or from a "
+                                         "material's Heat Attribute to its particles")
     field_mode: EnumProperty(name="Field", default="NONE", description="Use this object's Aether Fields bake",
                              items=[("NONE", "Off", "Ignore the field"),
                                     ("ACTIVATE", "Activate", "Simulates only where the field has reached: the rest "
@@ -165,6 +173,9 @@ class AM_SceneSettings(bpy.types.PropertyGroup):
                            description="Slows everything down a little each second")
     floor_friction: FloatProperty(name="Floor Friction", default=0.5, min=0.0, soft_max=2.0,
                                   description="Friction of the Domain floor")
+    speed_limit: FloatProperty(name="Speed Limit", default=0.0, min=0.0, soft_max=50.0, unit="VELOCITY",
+                               description="Cap on material speed (0 = none). A little above the fastest real motion "
+                                           "(free fall from the top of the shape) keeps splashes from running away")
     cfl: FloatProperty(name="CFL", default=0.5, min=0.05, max=1.0,
                        description="Cells a particle may move per substep; lower is more accurate and slower")
     air_temperature: FloatProperty(name="Air Temperature", default=0.3, min=0.0, max=1.0,
@@ -496,6 +507,9 @@ def _draw_material(col, p, s):
         sub.prop(p, "melt_width")
         sub.prop(p, "liquid_viscosity")
         sub.prop(p, "conductivity")
+        sub.prop(p, "heat_attribute", icon="LIGHT_SUN")
+        if p.heat_attribute:
+            sub.prop(p, "heat_rate")
     if p.use_damage:
         sub = col.column(align=True)
         sub.prop(p, "damage_strain")
@@ -556,6 +570,8 @@ class AM_PT_main(bpy.types.Panel):
                 col.separator()
                 col.prop(p, "output")
                 col.prop(p, "keep_look")
+                if (p.output if p.output != "AUTO" else materials.default_output(p)) == "MESH":
+                    col.prop(p, "rigid_pieces")
                 if p.role == "MATERIAL" and fieldmask.has_field(ob):
                     fb = box.box()
                     fieldmask.draw_picker(fb, p, ob)
@@ -593,6 +609,7 @@ class AM_PT_main(bpy.types.Panel):
         col.prop(s, "gravity")
         col.prop(s, "floor_friction")
         col.prop(s, "damping")
+        col.prop(s, "speed_limit")
         col.prop(s, "cfl")
         col.prop(s, "wind_drag")
         col = box.column(align=True)
