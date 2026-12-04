@@ -202,9 +202,11 @@ def draw_network():
     key = (tptr, act.as_pointer() if act else 0)
     if _LAST_ACTIVE.get("key") != key:
         _LAST_ACTIVE["key"] = key
-        for a in ctx.screen.areas:
-            if a.type == "PROPERTIES":
-                a.tag_redraw()
+        _LAST_ACTIVE["tree"] = tree.name
+        for w in ctx.window_manager.windows:
+            for a in w.screen.areas:
+                if a.type == "PROPERTIES":
+                    a.tag_redraw()
 
     shader = gpu.shader.from_builtin("UNIFORM_COLOR")
     gpu.state.blend_set("ALPHA")

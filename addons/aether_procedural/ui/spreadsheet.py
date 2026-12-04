@@ -181,9 +181,26 @@ def _cell(geo, elem, name, comp, idx):
     return _fmt_val(v)
 
 
+def _network_elsewhere(context):
+    """A spreadsheet in another window or workspace follows the last network edited, else any open one."""
+    from . import overlay
+    tree = bpy.data.node_groups.get(overlay._LAST_ACTIVE.get("tree", ""))
+    if tree is not None and tree.bl_idname == panels.TREE:
+        return tree
+    for w in context.window_manager.windows:
+        for a in w.screen.areas:
+            if a.type == "NODE_EDITOR":
+                s = a.spaces.active
+                if s.tree_type == panels.TREE and s.edit_tree is not None:
+                    return s.edit_tree
+    return None
+
+
 def _sheet_target(context):
     """The node the spreadsheet shows: the selected node of the network, else its display node."""
     _, tree = panels.active_network(context)
+    if tree is None:
+        tree = _network_elsewhere(context)
     if tree is None:
         return None, None
     n = tree.nodes.active
@@ -335,15 +352,70 @@ class APR_OT_ss_page(bpy.types.Operator):
 
 
 class APR_OT_spreadsheet_pane(bpy.types.Operator):
-    """Show the Geometry Spreadsheet pane under the scene view"""
+    """Show the Geometry Spreadsheet pane under the scene view (adds it back if it was closed)"""
     bl_idname = "aether_procedural.spreadsheet_pane"
-    bl_label = "Geometry Spreadsheet"
+    bl_label = "Geometry Spreadsheet Pane"
 
     def execute(self, context):
         from . import workspace
+        if workspace.sheet_area(context.screen) is not None:
+            self.report({"INFO"}, "The Geometry Spreadsheet is already open in this layout")
+            return {"CANCELLED"}
         if not workspace.ensure_sheet_pane(context.window, force=True):
-            bpy.ops.aether_procedural.spreadsheet_popup("INVOKE_DEFAULT")
+            bpy.ops.aether_procedural.spreadsheet_window("INVOKE_DEFAULT")
         return {"FINISHED"}
+
+
+class APR_OT_spreadsheet_here(bpy.types.Operator):
+    """Turn this area into a Geometry Spreadsheet (switch it back with the editor type menu)"""
+    bl_idname = "aether_procedural.spreadsheet_here"
+    bl_label = "Geometry Spreadsheet Here"
+
+    @classmethod
+    def poll(cls, context):
+        return context.area is not None and not is_sheet_pane(context)
+
+    def execute(self, context):
+        from . import workspace
+        workspace.make_sheet(context.window, context.area)
+        return {"FINISHED"}
+
+
+class APR_OT_spreadsheet_window(bpy.types.Operator):
+    """Open a Geometry Spreadsheet in its own window that you can move and resize anywhere"""
+    bl_idname = "aether_procedural.spreadsheet_window"
+    bl_label = "Geometry Spreadsheet Window"
+
+    def invoke(self, context, event):
+        return self.execute(context)
+
+    def execute(self, context):
+        from . import workspace
+        wm = context.window_manager
+        area = context.area or max(context.screen.areas, key=lambda a: a.width * a.height)
+        before = {w.as_pointer() for w in wm.windows}
+        region = next((r for r in area.regions if r.type == "WINDOW"), None)
+        try:
+            with context.temp_override(area=area, region=region):
+                bpy.ops.screen.area_dupli("INVOKE_DEFAULT")
+        except RuntimeError as e:
+            self.report({"WARNING"}, f"Could not open a new window: {e}")
+            return {"CANCELLED"}
+        win = next((w for w in wm.windows if w.as_pointer() not in before), None)
+        if win is None or not win.screen.areas:
+            return {"CANCELLED"}
+        workspace.make_sheet(win, win.screen.areas[0])
+        return {"FINISHED"}
+
+
+def _menu_entries(self, context):
+    lay = self.layout
+    lay.separator()
+    lay.operator(APR_OT_spreadsheet_here.bl_idname, icon="SPREADSHEET")
+    lay.operator(APR_OT_spreadsheet_window.bl_idname, icon="WINDOW")
+
+
+_MENUS = ("TOPBAR_MT_window", "INFO_MT_area")
 
 
 class APR_OT_spreadsheet_popup(bpy.types.Operator):
@@ -450,6 +522,8 @@ CLASSES = (
     APR_OT_ss_sort,
     APR_OT_ss_page,
     APR_OT_spreadsheet_pane,
+    APR_OT_spreadsheet_here,
+    APR_OT_spreadsheet_window,
     APR_OT_spreadsheet_popup,
     APR_OT_perf_jump,
     APR_OT_cancel_cook,
@@ -458,6 +532,10 @@ CLASSES = (
 
 
 def register():
+    for name in _MENUS:
+        menu = getattr(bpy.types, name, None)
+        if menu is not None:
+            menu.append(_menu_entries)
     bpy.types.Scene.apr_ss_class = bpy.props.EnumProperty(
         name="Class",
         description="Geometry domain inspected in the Geometry Spreadsheet (Points, Primitives, Vertices, or Detail)",
@@ -500,6 +578,13 @@ def register():
 
 
 def unregister():
+    for name in _MENUS:
+        menu = getattr(bpy.types, name, None)
+        if menu is not None:
+            try:
+                menu.remove(_menu_entries)
+            except ValueError:
+                pass
     for attr in ("apr_ss_class", "apr_ss_attr_filter", "apr_ss_group_filter", "apr_ss_sort_col",
                  "apr_ss_sort_desc", "apr_ss_start", "apr_ss_limit", "apr_ss_col_start", "apr_show_perf"):
         try:

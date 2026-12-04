@@ -259,8 +259,11 @@ _BUILTIN_TOOL_PANELS = (
 
 def in_apr_pane(context):
     """True inside a Properties pane of the Aether Procedural workspace (Parameters or Spreadsheet)."""
+    from .spreadsheet import is_sheet_pane
     a, ws = context.area, context.workspace
-    return a is not None and a.type == "PROPERTIES" and ws is not None and ws.name.startswith(NAME)
+    if a is None or a.type != "PROPERTIES":
+        return False
+    return (ws is not None and ws.name.startswith(NAME)) or is_sheet_pane(context)
 
 
 def _hidden_poll(orig):
@@ -326,11 +329,26 @@ def sheet_area(scr):
     return None
 
 
-def ensure_sheet_pane(win, force=False):
-    """Split the scene view into Scene View over a Geometry Spreadsheet pane (once per workspace unless forced)."""
+def make_sheet(win, area):
+    """Turn any area into a Geometry Spreadsheet pane."""
     from .spreadsheet import marker
+    area.ui_type = "PROPERTIES"
+    sp = area.spaces.active
+    try:
+        sp.context = "TOOL"
+    except Exception:
+        pass
+    sp.pin_id = marker()
+    sp.use_pin_id = True
+    ptr = area.as_pointer()
+    bpy.app.timers.register(lambda: _sheet_chrome(win, ptr), first_interval=0.1)
+
+
+def ensure_sheet_pane(win, force=False):
+    """Split the scene view into Scene View over a Geometry Spreadsheet pane (once per workspace unless forced).
+    Forced, it works in any workspace."""
     ws = win.workspace if win is not None else None
-    if ws is None or not ws.name.startswith(NAME):
+    if ws is None or (not force and not ws.name.startswith(NAME)):
         return False
     scr = win.screen
     if sheet_area(scr) is not None:
@@ -339,6 +357,8 @@ def ensure_sheet_pane(win, force=False):
     if not force and ws.get("apr_layout_v", 1) >= LAYOUT_VERSION:
         return False
     view = max((a for a in scr.areas if a.type == "VIEW_3D"), key=lambda a: a.width * a.height, default=None)
+    if view is None:
+        view = max(scr.areas, key=lambda a: a.width * a.height, default=None)
     if view is None:
         return False
     before = set(a.as_pointer() for a in scr.areas)
@@ -351,29 +371,21 @@ def ensure_sheet_pane(win, force=False):
     new = [a for a in scr.areas if a.as_pointer() not in before]
     if len(new) != 1:
         return False
-    sheet = min((new[0], view), key=lambda a: a.height)
-    sheet.ui_type = "PROPERTIES"
-    sp = sheet.spaces.active
-    try:
-        sp.context = "TOOL"
-    except Exception:
-        pass
-    sp.pin_id = marker()
-    sp.use_pin_id = True
+    make_sheet(win, min((new[0], view), key=lambda a: a.height))
     ws["apr_layout_v"] = LAYOUT_VERSION
-    bpy.app.timers.register(lambda: _sheet_chrome(win), first_interval=0.1)
     return True
 
 
-def _sheet_chrome(win):
+def _sheet_chrome(win, ptr):
     # Region toggles crash on an area converted in the same call, so this runs once it has drawn.
     try:
-        a = sheet_area(win.screen)
-        if a is not None:
+        a = next((a for a in win.screen.areas if a.as_pointer() == ptr), None)
+        if a is not None and a.type == "PROPERTIES":
             sp = a.spaces.active
-            for attr in ("show_region_navigation_bar", "show_region_header"):
-                if hasattr(sp, attr):
-                    setattr(sp, attr, False)
+            if hasattr(sp, "show_region_navigation_bar"):
+                sp.show_region_navigation_bar = False
+            if hasattr(sp, "show_region_header"):
+                sp.show_region_header = True
     except Exception as e:
         print("[Aether Procedural] spreadsheet pane chrome skipped:", e)
     return None
