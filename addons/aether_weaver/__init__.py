@@ -1,7 +1,7 @@
 bl_info = {
     "name": "Aether Weaver",
     "author": "Aether",
-    "version": (1, 1, 0),
+    "version": (1, 1, 1),
     "blender": (5, 0, 0),
     "location": "View3D > Sidebar > Aether",
     "description": "Unified XPBD multi-physics: sand/grains, fluids, cloth, balloons & inflation, softbodies, hair, "
@@ -442,6 +442,14 @@ class AV_PT_objects(_Sub, bpy.types.Panel):
         if c is None:
             L.label(text="Select a mesh (or curve for hair) and press +", icon="INFO")
             return
+        act = context.active_object
+        if act is not None and c.object is not None and act != c.object:
+            box = L.box()
+            if any(e.object == act for e in s.objects):
+                box.label(text=f"Editing {c.object.name}, not the selected {act.name}", icon="ERROR")
+            else:
+                box.label(text=f"{act.name} isn't in Weaver: pick a look above to add it", icon="INFO")
+                box.label(text=f"Settings below are {c.object.name}'s")
         col = L.column(align=True)
         col.prop(c, "object")
         col.prop(c, "kind")
@@ -716,11 +724,34 @@ CLASSES = props.CLASSES + (AV_UL_items, AV_OT_list, AV_OT_simulate, AV_OT_stop, 
     + qol.classes(QOL)
 
 
+_MSGBUS = object()
+
+
+def sync_active(context=None):
+    """Point the Objects list at the active object, so the settings shown are the selected object's."""
+    context = context or bpy.context
+    vl, sc = getattr(context, "view_layer", None), getattr(context, "scene", None)
+    if vl is None or sc is None:
+        return
+    s = sc.aether_weaver
+    ob = vl.objects.active
+    i = next((i for i, e in enumerate(s.objects) if e.object == ob), None) if ob is not None else None
+    if i is not None and i != s.object_index and not s.baking:
+        s.object_index = i
+
+
+def _subscribe():
+    bpy.msgbus.clear_by_owner(_MSGBUS)
+    bpy.msgbus.subscribe_rna(key=(bpy.types.LayerObjects, "active"), owner=_MSGBUS, args=(),
+                             notify=sync_active)
+
+
 @persistent
 def _on_load(*_):
     bake.release()
     for sc in bpy.data.scenes:
         sc.aether_weaver.baking = False
+    _subscribe()
 
 
 def register():
@@ -730,10 +761,12 @@ def register():
     for h, fn in ((bpy.app.handlers.frame_change_pre, bake.frame_handler), (bpy.app.handlers.load_post, _on_load)):
         if fn not in h:
             h.append(fn)
+    _subscribe()
     preset_ui.register()
 
 
 def unregister():
+    bpy.msgbus.clear_by_owner(_MSGBUS)
     preset_ui.unregister()
     ui_icon.unload()
     for h, fn in ((bpy.app.handlers.frame_change_pre, bake.frame_handler), (bpy.app.handlers.load_post, _on_load)):

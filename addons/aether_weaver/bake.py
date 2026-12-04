@@ -52,7 +52,24 @@ def _pairs(lib, P, dist, part=None, cross=False, cap=4_000_000):
     return out[:2 * k].reshape(-1, 2)
 
 
-def _mesh_data(ob, dg):
+def _weld(co):
+    """(rep, inv) merging vertices that sit on the same spot, or None. Imports split vertices along UV and
+    normal seams (glTF, game assets); left split, a cloth or softbody falls apart along every seam."""
+    n = len(co)
+    if n < 2:
+        return None
+    size = float((co.max(0) - co.min(0)).max()) or 1.0
+    q = np.round(co / (1e-6 * size)).astype(np.int64)
+    _u, first, inv = np.unique(q, axis=0, return_index=True, return_inverse=True)
+    if len(first) == n:
+        return None
+    order = np.argsort(first)
+    remap = np.empty(len(first), np.int64)
+    remap[order] = np.arange(len(first))
+    return first[order], remap[inv.ravel()]
+
+
+def _mesh_data(ob, dg, weld=False):
     ev = ob.evaluated_get(dg)
     me = ev.to_mesh()
     me.calc_loop_triangles()
@@ -86,8 +103,24 @@ def _mesh_data(ob, dg):
     nrm /= np.linalg.norm(nrm, axis=1, keepdims=True) + 1e-12
     groups = {g.name: _weights(ob, me, g.name) for g in getattr(ob, "vertex_groups", [])}
     ev.to_mesh_clear()
-    return dict(co=co, tri=tri.reshape(-1, 3), uv=uv.reshape(-1, 3, 2), mi=mi, sm=sm, edges=ed.reshape(-1, 2),
-                nrm=nrm, groups=groups)
+    tri, uv, ed = tri.reshape(-1, 3), uv.reshape(-1, 3, 2), ed.reshape(-1, 2)
+    nsrc = len(co)
+    rep, inv = np.arange(nsrc), np.arange(nsrc)
+    w = _weld(co) if weld else None
+    if w is not None:
+        rep, inv = w
+        co, nrm = co[rep], nrm[rep]
+        tri = inv[tri].astype(np.int32)
+        ok = (tri[:, 0] != tri[:, 1]) & (tri[:, 1] != tri[:, 2]) & (tri[:, 0] != tri[:, 2])
+        tri, uv, mi, sm = tri[ok], uv[ok], mi[ok], sm[ok]
+        ed = np.unique(np.sort(inv[ed], 1), axis=0).astype(np.int32)
+        ed = ed[ed[:, 0] != ed[:, 1]]
+        for k, gw in groups.items():
+            merged = np.zeros(len(rep), np.float32)
+            np.maximum.at(merged, inv, gw)
+            groups[k] = merged
+    return dict(co=co, tri=tri, uv=uv, mi=mi, sm=sm, edges=ed, nrm=nrm, groups=groups, rep=rep, inv=inv,
+                nsrc=nsrc)
 
 
 FILL_MIN, FILL_MAX = 2000, 250_000
@@ -148,8 +181,9 @@ def _fill_volume(ob, dg, r):
     return G.astype(np.float32), r
 
 
-def _struts(ob, dg, co, nrm):
-    """Softbody struts: each surface vertex connects to the nearest vertex of the face hit by an inward ray."""
+def _struts(ob, dg, co, nrm, inv):
+    """Softbody struts: each surface vertex connects to the nearest vertex of the face hit by an inward ray
+    (inv maps the evaluated mesh's vertices to the welded points)."""
     from mathutils import Vector
     from mathutils.bvhtree import BVHTree
     import bmesh
@@ -166,9 +200,9 @@ def _struts(ob, dg, co, nrm):
         loc, _n, fi, _d = bvh.ray_cast(o, -Vector(nrm[i]))
         if loc is None or fi is None:
             continue
-        best = min(bm.faces[fi].verts, key=lambda v: (v.co - loc).length)
-        if best.index != i:
-            pairs.append((i, best.index))
+        best = int(inv[min(bm.faces[fi].verts, key=lambda v: (v.co - loc).length).index])
+        if best != i:
+            pairs.append((i, best))
     bm.free()
     if not pairs:
         return np.zeros((0, 2), np.int32)
@@ -263,8 +297,9 @@ class Bake:
         movers = []
         for k, it in enumerate(items):
             ob = it.object
-            d = _mesh_data(ob, dg)
             kind = it.kind
+            d = _mesh_data(ob, dg, weld=kind in ("CLOTH", "BALLOON", "SOFTBODY", "HAIR"))
+            src = dict(src=d["rep"], nsrc=d["nsrc"])
             o = solver.Obj(kind, name=ob.name, item=it, tear=it.use_tear and kind in ("CLOTH", "BALLOON"),
                            tear_strain=it.tear_strain, tear_var=it.tear_var, stretch=it.stretch, bend=it.bend,
                            compress=it.compress, density=it.density, plastic_thr=it.plastic_thr,
@@ -345,7 +380,7 @@ class Bake:
                     if kind in ("CLOTH", "BALLOON", "SOFTBODY"):
                         V.cloth_constraints(o)
                     if kind == "SOFTBODY":
-                        st = _struts(ob, dg, co, d["nrm"])
+                        st = _struts(ob, dg, co, d["nrm"], d["inv"])
                         V.add_constraints(o, solver.STRUT, st + idx[0], 1.0 / it.strut_stiffness,
                                           pthr=it.plastic_thr, prate=it.plastic_rate)
                     if kind in ("SOFTBODY", "BALLOON") and it.shape_stiffness > 0:
@@ -404,15 +439,16 @@ class Bake:
                 k_it = 0.0 if f >= 1.0 else 1.0 - (1.0 - f) ** (1.0 / max(1, s.substeps * s.iterations))
                 movers.append(dict(ob=ob, idx=np.arange(o.n_orig) + o.p0, local=np.arange(o.n_orig),
                                    release=it.follow_release, deform=kind not in ("GRAINS", "FLUID"),
-                                   soft=k_it, follow=True, M0inv=np.linalg.inv(mat(ob.matrix_world))))
+                                   soft=k_it, follow=True, M0inv=np.linalg.inv(mat(ob.matrix_world)), **src))
             if pins_src.any():
                 loc = np.nonzero(pins_src)[0]
                 movers.append(dict(ob=ob, idx=loc + o.p0, local=loc, release=0, deform=it.pin_match,
                                    soft=it.pin_stiffness if it.pin_soft else 0.0,
-                                   M0inv=np.linalg.inv(mat(ob.matrix_world))))
-            nf = len(ob.data.vertices)
+                                   M0inv=np.linalg.inv(mat(ob.matrix_world)), **src))
+            has_field = ob.type == "MESH"
+            nf = len(ob.data.vertices) if has_field else 0
             fl = it.field_layer
-            if it.field_mode in ("ACTIVATE", "PIN", "BOTH") and \
+            if has_field and it.field_mode in ("ACTIVATE", "PIN", "BOTH") and \
                     fieldmask.weights(ob, self.f0, nf, layer=fl) is not None:
                 act = it.field_mode == "ACTIVATE"
                 loc = np.arange(o.n_orig)
@@ -423,14 +459,15 @@ class Bake:
                                    field=(act, it.field_threshold, nf, fl),
                                    fidx=_nearest_vertex(ob, V.R[o.p0:o.p0 + o.n_orig]),
                                    reached=np.zeros(o.n_orig, bool),
-                                   pieces=o.pieces if kind == "RIGID" else None))
-            field_spread = it.field_mode in ("SPREAD", "BOTH") and kind not in ("GRAINS", "FLUID") \
-                and fieldmask.weights(ob, self.f0, o.n_orig, layer=fl) is not None
+                                   pieces=o.pieces if kind == "RIGID" else None, **src))
+            field_spread = has_field and it.field_mode in ("SPREAD", "BOTH") and kind not in ("GRAINS", "FLUID") \
+                and fieldmask.weights(ob, self.f0, nf, layer=fl) is not None
             if it.use_spread or field_spread:
                 Pl = V.R[o.p0:o.p0 + o.n_orig]
                 if field_spread:
                     o.spread = spread.FieldSpread(ob, o.n_orig, self.f0, self.fps / max(s.time_scale, 1e-6),
-                                                  keep=it.effect != "MELT", layer=fl)
+                                                  keep=it.effect != "MELT", layer=fl,
+                                                  idx=_nearest_vertex(ob, Pl), nsrc=nf)
                 else:
                     o.spread = spread.Spread(Pl, graph, it.spread_speed, it.spread_noise, it.noise_scale,
                                              it.spread_ramp, seed=k + 1)
@@ -551,7 +588,11 @@ class Bake:
                 ev.to_mesh_clear()
                 M = mat(m["ob"].matrix_world)
                 co = co.reshape(-1, 3)
-                if len(co) > m["local"].max():
+                if "src" in m:
+                    if len(co) == m["nsrc"]:
+                        out.append((co[m["src"][m["local"]]] @ M[:3, :3].T + M[:3, 3]).astype(np.float32))
+                        continue
+                elif len(co) > m["local"].max():
                     out.append((co[m["local"]] @ M[:3, :3].T + M[:3, 3]).astype(np.float32))
                     continue
             Dm = mat(m["ob"].matrix_world) @ m["M0inv"]

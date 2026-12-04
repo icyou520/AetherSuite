@@ -79,10 +79,12 @@ class FieldSpread:
     """Spread driven by an Aether Fields bake instead of seeds (same interface as Spread).
     With `keep`, a point that was reached stays reached (burnt holes and cracks don't heal)."""
 
-    def __init__(self, ob, n, f0, fps, keep, layer=""):
+    def __init__(self, ob, n, f0, fps, keep, layer="", idx=None, nsrc=None):
+        """idx: the object vertex (where the field is baked) behind each of the n points."""
         from . import fieldmask
         self.fm, self.ob, self.n, self.f0, self.fps = fieldmask, ob, n, f0, fps
         self.keep, self.layer = keep, layer
+        self.idx, self.nsrc = idx, (nsrc if idx is not None else n)
         self.T = np.full(n, np.inf)
         self.peak = np.zeros(n, np.float32)
         self._t, self._v = None, self.peak
@@ -96,7 +98,9 @@ class FieldSpread:
     def value(self, t):
         if t == self._t:
             return self._v
-        w = self.fm.weights(self.ob, self.f0 + t * self.fps, self.n, layer=self.layer)
+        w = self.fm.weights(self.ob, self.f0 + t * self.fps, self.nsrc, layer=self.layer)
+        if w is not None and self.idx is not None:
+            w = w[self.idx]
         w = np.zeros(self.n, np.float32) if w is None else np.where(w > 0.98, 1.0, w).astype(np.float32)
         if self.keep:
             np.maximum(self.peak, w, out=self.peak)
